@@ -198,8 +198,12 @@ parse_game_stats <- function(raw) {
 }
 
 #' Consensus closing line per game: median spread across providers (home perspective,
-#' negative = home favoured, as CFBD reports it)
-parse_lines <- function(raw) {
+#' negative = home favoured, as CFBD reports it). A book sometimes files a game with home and
+#' away swapped (DraftKings had UCLA -14 in the 2026 Big Ten title game, everyone else Indiana
+#' -14; the median of the two was a pick'em). When books quote opposite sides at about the same
+#' number, the side with more books wins; an even split takes the favourite from ESPN's odds,
+#' and with no ESPN odds the game has no line.
+parse_lines <- function(raw, raw_dir = "data/raw") {
   if (length(raw) == 0) {
     return(tibble::tibble(game_id = character(0), spread = numeric(0), over_under = numeric(0), n_providers = integer(0)))
   }
@@ -207,9 +211,18 @@ parse_lines <- function(raw) {
     spreads <- vapply(g$lines, function(l) num(l$spread), numeric(1))
     totals <- vapply(g$lines, function(l) num(l$overUnder), numeric(1))
     if (length(spreads) == 0) return(NULL)
+    sp <- spreads[!is.na(spreads)]
+    spread <- if (length(sp)) stats::median(sp) else NA_real_
+    if (sides_conflict(sp)) {
+      pos <- sum(sp > 0); neg <- sum(sp < 0)
+      fav <- if (pos == neg) espn_favourite(g$id, raw_dir) else NA_integer_
+      keep <- if (pos > neg || identical(fav, int(g$awayTeamId))) sp > 0 else
+        if (neg > pos || identical(fav, int(g$homeTeamId))) sp < 0 else rep(FALSE, length(sp))
+      spread <- if (any(keep)) stats::median(sp[keep]) else NA_real_
+    }
     tibble::tibble(
       game_id = as.character(g$id),
-      spread = if (all(is.na(spreads))) NA_real_ else stats::median(spreads, na.rm = TRUE),
+      spread = spread,
       over_under = if (all(is.na(totals))) NA_real_ else stats::median(totals, na.rm = TRUE),
       n_providers = sum(!is.na(spreads))
     )
@@ -217,6 +230,59 @@ parse_lines <- function(raw) {
   out <- dplyr::bind_rows(rows)
   if (nrow(out) == 0) return(parse_lines(list()))
   out |> dplyr::filter(!is.na(spread))
+}
+
+#' Books quote opposite sides at about the same number: one of them has home and away swapped
+sides_conflict <- function(sp) {
+  pos <- sp[sp >= 2.5]; neg <- sp[sp <= -2.5]
+  length(pos) > 0 && length(neg) > 0 && abs(stats::median(pos) + stats::median(neg)) <= 3
+}
+
+ESPN_ODDS <- "https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/events/%s/competitions/%s/odds"
+
+#' The team ESPN's books favour (CFBD game and team ids are ESPN's), NA when ESPN has no odds or
+#' its books split. Cached in <raw_dir>/espn_odds/<game_id>.json once ESPN has any odds.
+espn_favourite <- function(game_id, raw_dir = "data/raw") {
+  file <- file.path(raw_dir, "espn_odds", sprintf("%s.json", game_id))
+  x <- if (file.exists(file)) jsonlite::read_json(file, simplifyVector = FALSE) else tryCatch({
+    body <- httr2::request(sprintf(ESPN_ODDS, game_id, game_id)) |>
+      httr2::req_retry(max_tries = 3) |> httr2::req_timeout(30) |>
+      httr2::req_perform() |> httr2::resp_body_string()
+    x <- jsonlite::parse_json(body, simplifyVector = FALSE)
+    if (length(x$items)) {
+      dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
+      writeLines(body, file)
+    }
+    x
+  }, error = \(e) list())
+  team <- function(o) {
+    m <- regmatches(o$team$`$ref` %||% "", regexpr("(?<=teams/)[0-9]+", o$team$`$ref` %||% "", perl = TRUE))
+    if (length(m)) as.integer(m) else NA_integer_
+  }
+  fav <- vapply(x$items %||% list(), function(i) {
+    if (isTRUE(i$homeTeamOdds$favorite)) team(i$homeTeamOdds) else
+      if (isTRUE(i$awayTeamOdds$favorite)) team(i$awayTeamOdds) else NA_integer_
+  }, integer(1))
+  tab <- table(fav[!is.na(fav)])
+  if (!length(tab) || sum(tab == max(tab)) > 1) return(NA_integer_)
+  as.integer(names(tab)[which.max(tab)])
+}
+
+LINES_VERSION <- 2L   # 2: books quoting opposite sides resolved (parse_lines())
+
+#' Re-read every season's lines from the cached CFBD files when their parsing changes (no API
+#' calls), final seasons included
+resync_lines <- function(con, seasons, raw_dir = "data/raw") {
+  DBI::dbExecute(con, "CREATE TABLE IF NOT EXISTS lines_meta (season INTEGER PRIMARY KEY, version INTEGER)")
+  done <- DBI::dbReadTable(con, "lines_meta")
+  for (s in seasons) {
+    file <- file.path(raw_dir, sprintf("lines_%d.json", s))
+    if (!file.exists(file) || any(done$season == s & done$version == LINES_VERSION)) next
+    lines <- parse_lines(jsonlite::read_json(file, simplifyVector = FALSE), raw_dir) |>
+      dplyr::mutate(season = as.integer(s), .after = game_id)
+    db_replace_season(con, "lines", lines, s)
+    DBI::dbExecute(con, sprintf("INSERT OR REPLACE INTO lines_meta VALUES (%d, %d)", as.integer(s), LINES_VERSION))
+  }
 }
 
 parse_polls <- function(raw) {
@@ -352,7 +418,7 @@ sync_season <- function(con, season, refresh = FALSE, raw_dir = "data/raw", min_
                            list(year = season, seasonType = "postseason", excludeGarbageTime = "true")))
   ) |> dplyr::mutate(season = as.integer(season), .after = game_id)
 
-  lines <- parse_lines(fetch("lines", "lines", list(year = season, seasonType = "both"))) |>
+  lines <- parse_lines(fetch("lines", "lines", list(year = season, seasonType = "both")), raw_dir) |>
     dplyr::mutate(season = as.integer(season), .after = game_id)
   polls <- parse_polls(fetch("rankings", "rankings", list(year = season, seasonType = "both")))
 
@@ -502,6 +568,7 @@ sync_all <- function(seasons, db_path = "data/cfb.duckdb", full_refresh = FALSE,
     sync_season(con, s, refresh = full_refresh || have, raw_dir = raw_dir,
                 min_refresh_hours = if (full_refresh) 0 else min_refresh_hours)
   }
+  resync_lines(con, seasons, raw_dir = raw_dir)
   if (full_refresh || !DBI::dbExistsTable(con, "teams")) sync_teams(con, refresh = full_refresh, raw_dir = raw_dir)
   sync_preseason(con, seasons, raw_dir = raw_dir)
   live_seasons <- seasons[!vapply(seasons, \(s) { m <- meta[meta$season == s, ]; nrow(m) == 1 && season_is_final(s, m$last_sync) }, logical(1))]
@@ -519,6 +586,11 @@ sync_all <- function(seasons, db_path = "data/cfb.duckdb", full_refresh = FALSE,
   if (DBI::dbExistsTable(con, "polls")) {
     pl <- DBI::dbGetQuery(con, "SELECT season, COUNT(*) AS polls FROM polls GROUP BY season")
     fp <- merge(fp, pl, all.x = TRUE)
+  }
+  # Lines re-read under a new LINES_VERSION change values, not counts
+  if (DBI::dbExistsTable(con, "lines")) {
+    ln <- DBI::dbGetQuery(con, "SELECT season, COUNT(*) AS lines, SUM(spread) AS line_sum FROM lines GROUP BY season")
+    fp <- merge(fp, ln, all.x = TRUE)
   }
   if (DBI::dbExistsTable(con, "cbs_rankings")) {
     cbs <- DBI::dbGetQuery(con, "SELECT season, COUNT(DISTINCT updated) AS cbs_rankings FROM cbs_rankings GROUP BY season")
