@@ -52,6 +52,21 @@ test_that("CFP field: five best champions get in even when ranked low, seeds fol
   expect_equal(f$seed[c(1:9, 17:19)], 1:12)
 })
 
+test_that("CFP field from 2026: power champions plus the best Group of 6 team, Notre Dame protected", {
+  rk <- 1:20
+  group <- rep("g6", 20); group[c(1:12, 19, 20)] <- "power"; group[11] <- "ind"
+  # Power champions 1, 2, 19, 20; best G6 team is 13 (not a champion: G6 champion 17 ranks lower)
+  f <- cfp_field(rk, champs = c(1, 2, 19, 20, 17), group = group)
+  expect_setequal(f$auto, c(1, 2, 19, 20, 13))
+  expect_equal(which(!is.na(f$seed)), c(1:7, 13, 19, 20) |> c(8, 9) |> sort())
+  # Independent ranked 11 is protected: it stays in, the lowest-ranked at-large (9) drops
+  p <- seq_len(20) == 11
+  f2 <- cfp_field(rk, champs = c(1, 2, 19, 20, 17), group = group, protected = p)
+  expect_equal(sum(!is.na(f2$seed)), 12)
+  expect_false(is.na(f2$seed[11]))
+  expect_true(is.na(f2$seed[9]))
+})
+
 test_that("title games are found by their label whatever CFBD's conference-game flag says", {
   g <- tibble::tibble(
     season_type = c("regular", "regular", "regular", "regular", "postseason"),

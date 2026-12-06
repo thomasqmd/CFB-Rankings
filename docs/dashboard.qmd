@@ -369,21 +369,34 @@ htl.html`<div>${postTiles}</div>`
 htl.html`<div>${postBracket}</div>`
 ```
 ```{ojs}
-htl.html`<div class="sec-h" style="margin:0"><h2 class="disp">${postMode === "bracket" ? "Title odds" : postMode === "projection" ? "Playoff odds" : "Bowl games"}</h2></div>`
+htl.html`<div>${postOddsHead}</div>`
 ```
 ::: {.ctl-row .ctl}
 ```{ojs}
-viewof postConf = Inputs.select(confKeys(postMode === "projection" ? simRows : fbs), { label: "Conference", format: confFmt })
+viewof postConf = postMode === "projection" ? Inputs.select(confKeys(simRows), { label: "Conference", format: confFmt }) : hiddenInput("all")
 ```
 ::: {.seg}
 ```{ojs}
-viewof postShow = Inputs.radio(postMode === "bowls" ? ["All bowls", "Ranked teams"] : ["Contenders", "All"], { label: "Show", value: postMode === "bowls" ? "All bowls" : "Contenders" })
+viewof postShow = postMode === "projection" ? Inputs.radio(["Contenders", "All"], { label: "Show", value: "Contenders" }) : hiddenInput("All")
 ```
 :::
 :::
 ```{ojs}
 htl.html`<div>${postOdds}</div>`
 ```
+```{ojs}
+htl.html`<div>${bowlsHead}</div>`
+```
+::: {.ctl-row .ctl}
+```{ojs}
+viewof bowlConf = postGames.length ? Inputs.select(confKeys(fbs), { label: "Conference", format: confFmt }) : hiddenInput("all")
+```
+::: {.seg}
+```{ojs}
+viewof bowlShow = postGames.length ? Inputs.radio(["All games", "Ranked teams"], { label: "Show", value: "All games" }) : hiddenInput("All games")
+```
+:::
+:::
 ```{ojs}
 htl.html`<div>${postBowls}</div>`
 ```
@@ -1101,6 +1114,24 @@ gamesBody = {
   const keep = g => ((infoAt(g.id) && inConf(infoAt(g.id), gamesConf)) || (infoAt(g.opp_id) && inConf(infoAt(g.opp_id), gamesConf)))
     && (gamesShow === "All games" || isRanked(g))
   const label = wk => G.find(d => d.s === season && d.wk === wk)?.label ?? `Week ${wk}`
+  const up = gamesUp.filter(keep).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99") || rankKey(a) - rankKey(b))
+  const fin = gamesFinal.filter(keep).sort((a, b) => rankKey(a) - rankKey(b))
+  const empty = t => htl.html`<p class="note">${t}</p>`
+  return htl.html`<div style="display:flex;flex-direction:column;gap:36px">
+    ${gamesUp.length ? htl.html`<section><div class="sec-h"><div>${eyebrow("Upcoming · not played yet", "var(--pow-t)")}<h2 class="disp">${label(gamesWeek)}</h2></div>
+      <span class="note">Italic numbers are projected scores. Bar: the away team's chance to win.</span></div>
+      ${up.length ? htl.html`<div class="cards">${up.map(upCard)}</div>` : empty("No games match these filters.")}</section>` : ""}
+    ${gamesFinal.length ? htl.html`<section><div class="sec-h"><div>${eyebrow("Final · already played", "var(--navy)")}<h2 class="disp">${label(gamesFinalWeek)} results</h2></div>
+      <span class="note">Model and Vegas: the lines set before kickoff. Grey: the losing side.</span></div>
+      ${fin.length ? htl.html`<div class="cards">${fin.map(finCard)}</div>` : empty("No games match these filters.")}</section>` : ""}
+  </div>`
+}
+```
+
+```{ojs}
+//| output: false
+// Game cards, shared by the Games tab and the Postseason bowl list
+gameCards = {
   const sub = id => { const d = infoAt(id); return d ? ((d.rrk ?? 99) <= 25 ? `#${d.rrk}` : "") : "FCS" }
   const nameRow = (id, name, right, cls = "") => htl.html`<div class=${"gteam " + cls}>${logo(id, 28)}<span class="nm"><span class="tc-n">${name}</span> <span class="note">${sub(id)}</span></span>${right}</div>`
   const upCard = g => {
@@ -1126,18 +1157,10 @@ gamesBody = {
       <div class="gline"><span><span class="note">Model</span> ${favLine(g, mm)}</span><span><span class="note">Vegas</span> ${favLine(g, g.line)}</span>
         ${closer ? htl.html`<span style=${{ fontWeight: 700, color: closer === "Model" ? "var(--up)" : "var(--ink-3)" }}>${closer === "Model" ? "✓ Model closer" : closer === "Vegas" ? "Vegas closer" : "Tie"}</span>` : ""}</div></article>`
   }
-  const up = gamesUp.filter(keep).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99") || rankKey(a) - rankKey(b))
-  const fin = gamesFinal.filter(keep).sort((a, b) => rankKey(a) - rankKey(b))
-  const empty = t => htl.html`<p class="note">${t}</p>`
-  return htl.html`<div style="display:flex;flex-direction:column;gap:36px">
-    ${gamesUp.length ? htl.html`<section><div class="sec-h"><div>${eyebrow("Upcoming · not played yet", "var(--pow-t)")}<h2 class="disp">${label(gamesWeek)}</h2></div>
-      <span class="note">Italic numbers are projected scores. Bar: the away team's chance to win.</span></div>
-      ${up.length ? htl.html`<div class="cards">${up.map(upCard)}</div>` : empty("No games match these filters.")}</section>` : ""}
-    ${gamesFinal.length ? htl.html`<section><div class="sec-h"><div>${eyebrow("Final · already played", "var(--navy)")}<h2 class="disp">${label(gamesFinalWeek)} results</h2></div>
-      <span class="note">Model and Vegas: the lines set before kickoff. Grey: the losing side.</span></div>
-      ${fin.length ? htl.html`<div class="cards">${fin.map(finCard)}</div>` : empty("No games match these filters.")}</section>` : ""}
-  </div>`
+  return { upCard, finCard }
 }
+upCard = gameCards.upCard
+finCard = gameCards.finCard
 ```
 
 <!-- ---- Trends ---- -->
@@ -1423,13 +1446,20 @@ confFinal = {
 //| output: false
 byCfp = [...simRows].sort((a, b) => b.p_cfp - a.p_cfp)
 // Projected field, built like the sim's: each conference's likeliest champion; the five of those
-// with the best playoff odds get automatic bids, and the seven likeliest others fill the field
-autoBids = d3.groups(simRows.filter(d => d.p_title > 0), d => d.conf)
-  .map(([, ts]) => d3.greatest(ts, d => d.p_title))
-  .sort((a, b) => b.p_cfp - a.p_cfp).slice(0, 5)
+// with the best automatic-bid odds get them (from 2026 the bid outside the power conferences can go to a
+// non-champion), and the likeliest others fill the field
+autoBids = d3.groups(simRows.filter(d => d.p_auto > 0), d => d.conf)
+  .map(([, ts]) => d3.greatest(ts, d => d.p_auto))
+  .sort((a, b) => b.p_auto - a.p_auto || b.p_cfp - a.p_cfp).slice(0, 5)
 autoIds = new Set(autoBids.map(d => d.id))
 atLarge = byCfp.filter(d => !autoIds.has(d.id))
-field = [...autoBids, ...atLarge.slice(0, 7)].sort((a, b) => a.xseed - b.xseed)
+field = {
+  const f = [...autoBids, ...atLarge.slice(0, 12 - autoBids.length)]
+  // From 2026 Notre Dame keeps a place it would earn on rank alone; the last at-large team drops
+  const nd = atLarge.slice(12 - autoBids.length).find(d => d.team === "Notre Dame" && d.p_cfp > 0.5)
+  if (season >= 2026 && nd) f.splice(f.findLastIndex(d => !autoIds.has(d.id)), 1, nd)
+  return f.sort((a, b) => a.xseed - b.xseed)
+}
 seed1 = d => d.seeds.get(1) ?? 0
 projHeadline = {
   const t1 = [...simRows].sort((a, b) => seed1(b) - seed1(a))[0]
@@ -1543,6 +1573,10 @@ postRecord = {
     atsW: n("W"), atsL: n("L"), atsP: n("P"), left: postGames.length - fin.length }
 }
 recLine = r => `${r.atsW}–${r.atsL}${r.atsP ? `–${r.atsP}` : ""}`
+// A stand-in for a control that doesn't apply in this mode: holds a value, shows nothing
+hiddenInput = v => Object.assign(htl.html`<span hidden></span>`, { value: v })
+postOddsHead = postMode === "bowls" ? htl.html`` : htl.html`<div class="sec-h" style="margin:0"><h2 class="disp">${postMode === "bracket" ? "Title odds" : "Playoff odds"}</h2></div>`
+bowlsHead = postGames.length ? htl.html`<div class="sec-h" style="margin:28px 0 0"><h2 class="disp">Bowl games</h2>${postRecord.n ? htl.html`<span class="note">Model ${postRecord.su}–${postRecord.suN - postRecord.su} picking winners, ${recLine(postRecord)} against the spread</span>` : htl.html`<span class="note">${postGames.length} games</span>`}</div>` : htl.html``
 ```
 
 ```{ojs}
@@ -1669,8 +1703,7 @@ postOdds = {
   const ROUND = ["first round", "quarterfinal", "semifinal", "final"]
   // The round a team went out in, as of this snapshot (null while alive)
   const outIn = seed => { const sl = cfpSlots.find(x => (x.a === seed || x.b === seed) && x.winner != null && x.winner !== seed); return sl ? ROUND[sl.round - 1] : null }
-  const rows = cfpRows.filter(d => (d.info ? inConf(d.info, postConf) : postConf === "all") && (postShow === "All" || champSeed != null || d.p_champ > 0))
-    .sort((a, b) => b.p_champ - a.p_champ || a.seed - b.seed)
+  const rows = [...cfpRows].sort((a, b) => b.p_champ - a.p_champ || b.p_final - a.p_final || b.p_sf - a.p_sf || a.seed - b.seed)
   const cell = (p, done) => htl.html`<td class="n">${done ? htl.html`<span class="muted">–</span>` : fmtPct(p)}</td>`
   const body = rows.map(d => { const o = outIn(d.seed), i = d.info
     return htl.html`<tr class=${o ? "muted" : ""}><td class="n" style="width:36px;font-family:var(--mono)">${d.seed}</td>
@@ -1679,38 +1712,30 @@ postOdds = {
       <td>${o ? htl.html`<span class="note">Out in the ${o}</span>` : pbar(d.p_champ, "var(--res)", 100)}</td></tr>` })
   return htl.html`<div><div class="tbl-wrap tbl-box"><table class="t sticky-head"><thead><tr><th class="n">Seed</th><th>Team</th>
     <th class="n" title="Win the first-round game (seeds 1-4 have a bye)">Quarterfinal</th><th class="n">Semifinal</th><th class="n">Final</th><th>Win title</th></tr></thead>
-    <tbody>${body.length ? body : htl.html`<tr><td colspan="6" class="note">No playoff team matches these filters.</td></tr>`}</tbody></table></div>
+    <tbody>${body}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">Chance to reach each round, from ${snap.label} ratings: every remaining game simulated 20,000 times with the model's margin distribution, first-round games at the higher seed.</p></div>`
 }
 ```
 
 ```{ojs}
 //| output: false
-// Every postseason game of the picked season: bowl, matchup, the model's and Vegas's lines, the
-// model's side against the line, and the result
+// Every postseason game of the picked season as Games-tab cards (upcoming: model and Vegas lines;
+// finished: score and which line was closer), grouped like the model's postseason rounds
+postRound = g => /National Championship/i.test(g.bowl ?? "") ? "Championship" : /Semifinal/i.test(g.bowl ?? "") ? "Semifinals"
+  : g.date.slice(5) >= "12-24" || g.date.slice(5) < "07-01" ? "New Year's bowls" : "December bowls"
 postBowls = {
   if (!postGames.length) return postMode === "bowls" ? htl.html`<p class="note">No postseason games are scheduled yet.</p>` : htl.html``
-  const confOk = g => postConf === "all" || [g.id, g.opp_id].some(id => byId.get(id) && inConf(byId.get(id), postConf))
-  const rankedOk = g => postMode !== "bowls" || postShow !== "Ranked teams" || isRanked(g)
-  const rows = postGames.filter(g => confOk(g) && rankedOk(g))
-  const mark = (ok, t) => htl.html`<strong class=${ok ? "up" : "down"}>${t}</strong>`
-  const line = g => { const a = atsOf(g), fin = g.result != null, act = fin ? g.pts - g.opp_pts : null
-    const winner = fin ? (act > 0 ? g : { id: g.opp_id, team: g.opp }) : null
-    const su = fin && gm(g) != null && gm(g) !== 0 ? Math.sign(gm(g)) === Math.sign(act) : null
-    const p = gwp(g)
-    return htl.html`<tr>
-      <td class="muted" style="white-space:nowrap">${dayFmt(g.date)}${fin ? "" : htl.html`<br><span class="note">${timeFmt(g.time)}</span>`}</td>
-      <td style="min-width:150px">${g.bowl}</td>
-      <td>${teamCell({ id: g.opp_id, team: g.opp }, null, 22)}${teamCell({ id: g.id, team: g.team }, null, 22)}</td>
-      <td class="n" style="white-space:nowrap"><strong>${favLine(g, gm(g))}</strong>${p == null ? "" : htl.html`<br><span class="note">${shortName(p >= 0.5 ? g.id : g.opp_id, p >= 0.5 ? g.team : g.opp)} ${fmtPct(Math.max(p, 1 - p))}</span>`}</td>
-      <td class="n hide-xs" style="white-space:nowrap">${favLine(g, g.line)}</td>
-      <td class="hide-sm" style="white-space:nowrap">${a ? htl.html`${shortName(a.pick.id, a.pick.team)} <span class="note">by ${a.edge.toFixed(1)}</span>` : htl.html`<span class="muted">–</span>`}</td>
-      <td style="white-space:nowrap">${fin ? htl.html`${shortName(winner.id, winner.team)} ${Math.max(g.pts, g.opp_pts)}–${Math.min(g.pts, g.opp_pts)}${g.ot ? " OT" : ""}<br>
-        <span class="note">${su == null ? "" : mark(su, su ? "✓ Winner" : "✗ Winner")}${a?.res ? htl.html` · ${a.res === "P" ? "Push" : mark(a.res === "W", a.res === "W" ? "✓ ATS" : "✗ ATS")}` : ""}</span>` : htl.html`<span class="muted">–</span>`}</td></tr>` }
-  const tbl = htl.html`<div class="tbl-wrap tbl-box"><table class="t sticky-head"><thead><tr><th>Date</th><th>Game</th><th>Matchup</th><th class="n">Model</th><th class="n hide-xs">Vegas</th>
-    <th class="hide-sm" title="The side the model takes against the Vegas line, and by how many points it differs">Model pick</th><th>Result</th></tr></thead>
-    <tbody>${rows.length ? rows.map(line) : htl.html`<tr><td colspan="7" class="note">No games match these filters.</td></tr>`}</tbody></table></div>
-    <p class="note" style="margin:8px 0 0">Model lines for finished games come from the ratings before kickoff, for later games from the latest ratings. Opt-outs and coaching changes are not in the ratings.</p>`
-  return postMode === "bowls" ? htl.html`<div>${tbl}</div>` : htl.html`<section style="margin-top:28px">${secH("Bowl games", htl.html`<span class="note">${postRecord.n ? `Model ${postRecord.su}–${postRecord.suN - postRecord.su} picking winners, ${recLine(postRecord)} against the spread` : `${postGames.length} games`}</span>`)}${tbl}</section>`
+  const confOk = g => bowlConf === "all" || [g.id, g.opp_id].some(id => byId.get(id) && inConf(byId.get(id), bowlConf))
+  const rows = postGames.filter(g => confOk(g) && (bowlShow === "All games" || isRanked(g)))
+  if (!rows.length) return htl.html`<p class="note">No games match these filters.</p>`
+  const order = ["December bowls", "New Year's bowls", "Semifinals", "Championship"]
+  const groups = d3.groups(rows, postRound).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+  const span = gs => { const a = dayFmt(gs[0].date), b = dayFmt(gs[gs.length - 1].date); return a === b ? a : `${a} – ${b}` }
+  return htl.html`<div style="display:flex;flex-direction:column;gap:28px">${groups.map(([name, gs]) => {
+    const done = gs.filter(g => g.result != null).length
+    return htl.html`<section><div class="sec-h" style="margin-bottom:12px"><div>${eyebrow(done === gs.length ? "Final" : done ? `${done} of ${gs.length} played` : "Upcoming", done === gs.length ? "var(--navy)" : "var(--pow-t)")}<h3 class="disp" style="margin:0">${name}</h3></div>
+      <span class="note">${span(gs)} · ${gs.length} game${gs.length === 1 ? "" : "s"}</span></div>
+      <div class="cards">${gs.map(g => g.result != null ? finCard(g) : upCard(g))}</div></section>` })}
+    <p class="note" style="margin:0">Model lines for finished games come from the ratings before kickoff, for later games from the latest ratings. Opt-outs and coaching changes are not in the ratings.</p></div>`
 }
 ```

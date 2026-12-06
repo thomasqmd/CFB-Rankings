@@ -104,6 +104,10 @@ conference_seeds <- function(pct, home, away, win, rating, division = NULL) {
   c(s1, setdiff(winners, s1)[1])
 }
 
+#' Conferences whose champions get automatic playoff bids from 2026 (the fifth goes to the
+#' highest-ranked Group of 6 team)
+POWER_CONFERENCES <- c("SEC", "Big Ten", "Big 12", "ACC")
+
 #' Bowl eligibility: 6 wins with at most one win over a non-FBS team counted, and no more losses
 #' than wins (regular season, title game excluded)
 bowl_eligible <- function(wins, wins_fbs, games) {
@@ -111,13 +115,29 @@ bowl_eligible <- function(wins, wins_fbs, games) {
   counted >= 6 & wins >= games - wins
 }
 
-#' Seeds of the 12-team CFP field for one simulation: the five highest-ranked conference champions
-#' plus the seven highest-ranked others, seeded straight by rank
+#' Seeds of the 12-team CFP field for one simulation, seeded straight by rank.
+#' 2024-25: the five highest-ranked conference champions plus the seven highest-ranked others.
+#' From 2026: the power-conference champions plus the highest-ranked Group of 6 team (champion or
+#' not), the rest by rank; a protected team (Notre Dame) ranked in the top 12 keeps its place, and the
+#' lowest-ranked at-large team drops instead.
 #' @param rk ranks (1 = best) of the FBS teams; `champs` their positions in `rk`
-cfp_field <- function(rk, champs, n_auto = 5L, n_field = 12L) {
+#' @param group NULL for the five-champion rule, else per FBS team "power", "g6" or "ind"
+#' @param protected NULL, or a logical per FBS team
+cfp_field <- function(rk, champs, n_auto = 5L, n_field = 12L, group = NULL, protected = NULL) {
   champs <- unique(champs[!is.na(champs)])
-  auto <- champs[order(rk[champs])][seq_len(min(n_auto, length(champs)))]
+  auto <- if (is.null(group)) champs[order(rk[champs])][seq_len(min(n_auto, length(champs)))] else {
+    g6 <- which(group == "g6")
+    c(champs[group[champs] == "power"], g6[order(rk[g6])][seq_len(min(1L, length(g6)))])
+  }
   at_large <- setdiff(order(rk), auto)[seq_len(n_field - length(auto))]
+  if (!is.null(protected)) {
+    keep <- setdiff(which(protected & rk <= n_field), c(auto, at_large))
+    if (length(keep)) {
+      drop <- at_large[!protected[at_large]]
+      drop <- drop[order(-rk[drop])][seq_along(keep)]
+      at_large <- c(setdiff(at_large, drop), keep)
+    }
+  }
   field <- c(auto, at_large)
   seed <- rep(NA_integer_, length(rk))
   seed[field[order(rk[field])]] <- seq_along(field)
@@ -281,8 +301,12 @@ simulate_season <- function(draws, input, games, divisions = NULL, reps = 4L, be
   champ_pos <- matrix(match(champ, fbs_idx), S)
   cfp_seed <- matrix(NA_integer_, S, nf)
   auto <- matrix(FALSE, S, nf)
+  new_rule <- input$season >= 2026L
+  conf <- teams$conference[fbs_idx]
+  group <- if (new_rule) ifelse(conf %in% POWER_CONFERENCES, "power", ifelse(conf %in% "FBS Independents", "ind", "g6")) else NULL
+  protected <- if (new_rule) teams$team[fbs_idx] %in% "Notre Dame" else NULL
   for (s in seq_len(S)) {
-    f <- cfp_field(rk[s, ], champ_pos[s, ])
+    f <- cfp_field(rk[s, ], champ_pos[s, ], group = group, protected = protected)
     cfp_seed[s, ] <- f$seed
     auto[s, f$auto] <- TRUE
   }
