@@ -67,7 +67,7 @@ season_targets <- function(s) {
       pattern = bquote(map(.(sym("inputs")))), iteration = "list"),
     # The published (current-season) snapshot must pass the convergence gates
     # Playoff bracket odds (12-team seasons): refits each week from the field's announcement on
-    if (s >= 2024L) tar_target_raw(paste0("bracket_", s), bquote(season_bracket(.(sym("data"))))),
+    if (s >= 2024L) tar_target_raw(paste0("bracket_", s), bquote(season_bracket(.(sym("data")), .(sym("weeks"))))),
     if (s >= 2024L) tar_target_raw(paste0("cfp_", s),
       bquote(run_cfp_week(.(sym("inputs")), .(sym("bracket")), cfg = cfg)),
       pattern = bquote(map(.(sym("inputs")))), iteration = "list"),

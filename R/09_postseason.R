@@ -66,10 +66,12 @@ cfp_bracket <- function(games, polls) {
   tibble::tibble(seed = 1:12, team_id = c(bye, hosts, rev(visitors)))
 }
 
-#' A season's bracket: seeds plus the CFP games scheduled so far (to fix results already played and
-#' to place each round on the week scale), and `from_week`, the week of the conference title games,
-#' after which the field is set. NULL before the field is set or in a season without a 12-team field.
-season_bracket <- function(season_data) {
+#' A season's bracket: seeds plus the CFP games scheduled so far with any scores (to fix results
+#' already played and to place each round on the week scale); `from_week`, the week of the conference
+#' title games, after which the field is set; and `latest`, the last concluded week, whose odds also
+#' take in CFP results from later in its round. NULL before the field is set or in a season without a
+#' 12-team field.
+season_bracket <- function(season_data, weeks = integer(0)) {
   g <- season_data$games
   b <- cfp_bracket(g, season_data$polls)
   if (is.null(b)) return(NULL)
@@ -79,8 +81,10 @@ season_bracket <- function(season_data) {
   list(
     seeds = b,
     from_week = if (any(ccg)) max(g$week_seq[ccg]) else max(g$week_seq[g$season_type == "regular"]),
+    latest = if (length(weeks)) max(weeks) else NA_integer_,
     games = tibble::tibble(game_id = cg$game_id, round = cfp_round(cg$notes), week_seq = cg$week_seq,
-                           home_id = cg$home_id, away_id = cg$away_id, home_adv = ifelse(cg$neutral_site, 0, 1))
+                           home_id = cg$home_id, away_id = cg$away_id, home_adv = ifelse(cg$neutral_site, 0, 1),
+                           home_points = cg$home_points, away_points = cg$away_points)
   )
 }
 
@@ -97,7 +101,14 @@ run_cfp_week <- function(input, bracket, cfg = model_config(), n_draws = 1000L) 
   idx <- function(id) match(id, input$teams$team_id)
   bi <- list(seeds = bracket$seeds |> dplyr::mutate(idx = idx(team_id)),
              games = bracket$games |> dplyr::mutate(home = idx(home_id), away = idx(away_id)))
-  out <- withr::with_seed(input$week, simulate_cfp(draws, bi, input$played, input$week))
+  played <- input$played
+  # The latest week's odds are the live ones: they take in CFP games already played in the next round
+  if (identical(input$week, as.integer(bracket$latest))) {
+    late <- bracket$games[!is.na(bracket$games$home_points) & !bracket$games$game_id %in% played$game_id, ]
+    played <- dplyr::bind_rows(played[, c("game_id", "home_points", "away_points")],
+                               late[, c("game_id", "home_points", "away_points")])
+  }
+  out <- withr::with_seed(input$week, simulate_cfp(draws, bi, played, input$week))
   if (is.null(out)) return(NULL)
   out |> dplyr::mutate(season = input$season, week = input$week, .before = 1)
 }
