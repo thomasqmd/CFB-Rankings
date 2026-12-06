@@ -67,7 +67,7 @@ season_targets <- function(s) {
       pattern = bquote(map(.(sym("inputs")))), iteration = "list"),
     # The published (current-season) snapshot must pass the convergence gates
     # Playoff bracket odds (12-team seasons): refits each week from the field's announcement on
-    if (s >= 2024L) tar_target_raw(paste0("bracket_", s), bquote(season_bracket(.(sym("data")), .(sym("weeks"))))),
+    if (s >= 2024L) tar_target_raw(paste0("bracket_", s), bquote(season_bracket(.(sym("data")), .(sym("weeks")), .(if (is_current) quote(espn_post) else NULL)))),
     if (s >= 2024L) tar_target_raw(paste0("cfp_", s),
       bquote(run_cfp_week(.(sym("inputs")), .(sym("bracket")), cfg = cfg)),
       pattern = bquote(map(.(sym("inputs")))), iteration = "list"),
@@ -211,9 +211,14 @@ list(
   # SP+ (CFBD): each season's latest ratings, shown on the dashboard only
   tar_target(sp_ratings, { sync; read_sp(DB_PATH) }),
   tar_target(game_times, { sync; read_game_times(DB_PATH) }),
-  tar_target(dashboard_data, build_dashboard_data(ratings, snapshots, games_all, teams_meta, backtest, cfg,
+  # ESPN's postseason schedule and seeds for the live season, fetched every build, and the latest
+  # week's predictions for the games CFBD doesn't list yet (R/01_ingest_espn.R)
+  tar_target_raw("espn_post", bquote(espn_postseason(.(as.symbol(paste0("data_", CURRENT_SEASON))))), cue = tar_cue("always")),
+  tar_target_raw("espn_preds", bquote(espn_predictions(.(as.symbol(paste0("inputs_", CURRENT_SEASON))), espn_post, cfg = cfg))),
+  tar_target(dashboard_data, build_dashboard_data(ratings, snapshots, dplyr::bind_rows(games_all, espn_post$games), teams_meta, backtest, cfg,
                                                   sp = sp_ratings, game_times = game_times,
-                                                  predictions = predictions, cfp = cfp_odds)),
+                                                  predictions = calibrate_totals(dplyr::bind_rows(snapshots$predictions, espn_preds), games_all),
+                                                  cfp = cfp_odds)),
 
   # The stylesheet, logos and headline overrides are tracked too, so editing only them re-renders the dashboard
   tar_quarto(dashboard, path = "docs/dashboard.qmd", quiet = TRUE,

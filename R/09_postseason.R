@@ -66,56 +66,16 @@ cfp_bracket <- function(games, polls) {
   tibble::tibble(seed = 1:12, team_id = c(bye, hosts, rev(visitors)))
 }
 
-#' The Group of 6 team in the field, by season, when the committee's final ranking leaves it out of
-#' the top 25 (the ranking alone then can't name it). Only needed until CFBD lists the first round.
-CFP_G6_PICK <- c("2026" = "Boise State")
-
-#' The 12-team field and seeds from the committee's final ranking under the 2026 rule, for the hours
-#' between selection and CFBD listing the first-round games: the power-conference champions, the
-#' highest-ranked Group of 6 team (CFP_G6_PICK when none is ranked), Notre Dame if ranked in the top
-#' 12, and the highest-ranked others; seeded straight by rank, an unranked team last.
-#' @return tibble(seed, team_id), or NULL when the final ranking isn't out or the field can't be named
-cfp_bracket_from_ranking <- function(games, polls) {
-  season <- games$season[1]
-  if (season < 2026L) return(NULL)
-  ccg <- is_title_game(games)
-  if (!any(ccg) || !all(games$completed[ccg])) return(NULL)
-  cfp <- polls[polls$poll == "Playoff Committee Rankings" & polls$season_type == "regular", ]
-  if (nrow(cfp) == 0 || max(cfp$week) <= max(games$week[ccg])) return(NULL)   # the ranking after title games
-  final <- cfp[cfp$week == max(cfp$week), ]
-  final <- final[order(final$rank), ]
-  reg <- games[games$season_type == "regular", ]
-  teams <- dplyr::distinct(dplyr::bind_rows(
-    tibble::tibble(team_id = reg$home_id, team = reg$home_team, conference = reg$home_conference),
-    tibble::tibble(team_id = reg$away_id, team = reg$away_team, conference = reg$away_conference)), team_id, .keep_all = TRUE)
-  conf_of <- function(id) teams$conference[match(id, teams$team_id)]
-  champs <- conference_champions(games)$team_id
-  power <- champs[conf_of(champs) %in% POWER_CONFERENCES]
-  g6_ranked <- final$team_id[!conf_of(final$team_id) %in% c(POWER_CONFERENCES, "FBS Independents")]
-  g6 <- if (length(g6_ranked)) g6_ranked[1] else teams$team_id[match(CFP_G6_PICK[as.character(season)], teams$team)]
-  if (length(power) != length(POWER_CONFERENCES) || is.na(g6)) return(NULL)
-  auto <- unique(c(power, g6))
-  others <- setdiff(final$team_id, auto)
-  at_large <- others[seq_len(12 - length(auto))]
-  nd <- teams$team_id[match("Notre Dame", teams$team)]
-  rk <- function(id) final$rank[match(id, final$team_id)]
-  if (!is.na(nd) && !nd %in% c(auto, at_large) && isTRUE(rk(nd) <= 12)) {
-    drop <- at_large[at_large != nd][which.max(rk(at_large[at_large != nd]))]
-    at_large <- c(setdiff(at_large, drop), nd)
-  }
-  field <- c(auto, at_large)
-  r <- rk(field); r[is.na(r)] <- 100L
-  tibble::tibble(seed = 1:12, team_id = field[order(r)])
-}
-
 #' A season's bracket: seeds plus the CFP games scheduled so far with any scores (to fix results
 #' already played and to place each round on the week scale); `from_week`, the week of the conference
 #' title games, after which the field is set; and `latest`, the last concluded week, whose odds also
 #' take in CFP results from later in its round. NULL before the field is set or in a season without a
 #' 12-team field.
-season_bracket <- function(season_data, weeks = integer(0)) {
+season_bracket <- function(season_data, weeks = integer(0), espn = NULL) {
   g <- season_data$games
-  b <- cfp_bracket(g, season_data$polls) %||% cfp_bracket_from_ranking(g, season_data$polls)
+  if (!is.null(espn$games)) g <- dplyr::bind_rows(g, espn$games)
+  # The committee's seeds as ESPN publishes them (live season); else read from the schedule
+  b <- if (!is.null(espn$seeds)) dplyr::arrange(espn$seeds, seed) else cfp_bracket(g, season_data$polls)
   if (is.null(b)) return(NULL)
   ccg <- is_title_game(g)
   rd <- cfp_round(g$notes)

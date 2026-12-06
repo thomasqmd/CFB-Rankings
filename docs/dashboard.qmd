@@ -1585,7 +1585,7 @@ recLine = r => `${r.atsW}–${r.atsL}${r.atsP ? `–${r.atsP}` : ""}`
 // A stand-in for a control that doesn't apply in this mode: holds a value, shows nothing
 hiddenInput = v => Object.assign(htl.html`<span hidden></span>`, { value: v })
 postOddsHead = postMode === "bowls" ? htl.html`` : htl.html`<div class="sec-h" style="margin:0"><h2 class="disp">${postMode === "bracket" ? "Title odds" : "Playoff odds"}</h2></div>`
-bowlsHead = postGames.length ? htl.html`<div class="sec-h" style="margin:28px 0 0"><h2 class="disp">Bowl games</h2>${postRecord.n ? htl.html`<span class="note">Model ${postRecord.su}–${postRecord.suN - postRecord.su} picking winners, ${recLine(postRecord)} against the spread</span>` : htl.html`<span class="note">${postGames.length} games</span>`}</div>` : htl.html``
+bowlsHead = postGames.length ? htl.html`<div class="sec-h" style="margin:28px 0 0"><h2 class="disp">Bowl games</h2>${postRecord.n ? htl.html`<span class="note">Model ${postRecord.su}–${postRecord.suN - postRecord.su} picking winners, ${recLine(postRecord)} against the spread</span>` : htl.html`<span class="note">${postGames.length} game${postGames.length === 1 ? "" : "s"}</span>`}</div>` : htl.html``
 ```
 
 ```{ojs}
