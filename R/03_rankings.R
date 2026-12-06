@@ -439,11 +439,13 @@ compute_colley <- function(teams, played) {
 }
 
 #' The poll reflecting games through `week`: the regular-season poll released after week w is
-#' CFBD week w + 1; the postseason snapshot uses the final (postseason) poll.
-poll_for_week <- function(polls, week, last_regular_week, poll_name) {
+#' CFBD week w + 1; the final postseason round (`final_week`, and any later spring week) uses the
+#' final (postseason) poll. Earlier postseason rounds have none: no poll is released between them.
+poll_for_week <- function(polls, week, last_regular_week, poll_name, final_week = last_regular_week + 1L) {
   if (is.null(polls) || nrow(polls) == 0) return(NULL)
   p <- polls[polls$poll == poll_name, ]
   if (week > last_regular_week) {
+    if (week < final_week) return(NULL)
     p <- p[p$season_type == "postseason", ]
   } else {
     p <- p[p$season_type == "regular" & p$week == week + 1L, ]

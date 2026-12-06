@@ -367,6 +367,7 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
 :root[data-theme="dark"] .shade-dark { display: inline; }
 :root[data-theme="dark"] .shade-light { display: none; }
 .bracket svg { display: block; }
+.gcard .gbowl { margin: -2px 0 4px; font-size: 13px; }
 
 /* ---- Polls ------------------------------------------------------------------------- */
 /* 6 or 8 columns: rows of 4, 2 or 1, so no column is left alone on a row */

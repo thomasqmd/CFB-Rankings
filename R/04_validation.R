@@ -99,8 +99,9 @@ attach_polls <- function(ratings, season_data_list) {
     s <- keys$season[i]; w <- keys$week[i]
     sd <- season_data_list[[as.character(s)]]
     last_reg <- max(sd$games$week_seq[sd$games$season_type == "regular"])
+    final <- final_postseason_week(sd$games)
     dplyr::bind_rows(lapply(names(polls), function(nm) {
-      p <- poll_for_week(sd$polls, w, last_reg, polls[[nm]])
+      p <- poll_for_week(sd$polls, w, last_reg, polls[[nm]], final)
       if (is.null(p)) return(NULL)
       tibble::tibble(season = s, week = w, team_id = p$team_id, poll = paste0(nm, "_rank"), rank = p$rank)
     }))

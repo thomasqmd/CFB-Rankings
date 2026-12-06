@@ -13,6 +13,49 @@ test_that("postseason games get their own week after the regular season", {
   expect_equal(out$week_label[3], "Postseason")
 })
 
+test_that("the postseason splits into rounds by date, with the CFP title game last", {
+  g <- tibble::tibble(
+    season = 2026L, week = c(14L, 1L, 1L, 1L, 1L, 1L, 1L, 1L),
+    season_type = c("regular", rep("postseason", 7)),
+    start_date = c("2026-12-05T17:00:00.000Z", "2026-12-19T17:00:00.000Z", "2026-12-24T03:00:00.000Z",
+                   "2027-01-01T21:00:00.000Z", "2027-01-05T20:00:00.000Z", "2027-01-09T00:30:00.000Z",
+                   "2027-01-20T00:30:00.000Z", "2027-01-06T20:00:00.000Z"),
+    notes = c(NA, "College Football Playoff First Round Game", "Hawai'i Bowl",
+              "College Football Playoff Quarterfinal at the Rose Bowl", "FCS Championship",
+              "College Football Playoff Semifinal at the Fiesta Bowl",
+              "College Football Playoff National Championship Presented by AT&T", "Some Bowl"))
+  out <- add_week_seq(g)
+  # Dec 23 at 10 pm Eastern is still December; a Jan 6 bowl joins the semifinal round
+  expect_equal(out$week_seq, c(14L, 15L, 15L, 16L, 16L, 17L, 18L, 17L))
+  expect_equal(unique(out$week_label[-1]), c("December bowls", "New Year's bowls", "Semifinals", "Championship"))
+  expect_equal(final_postseason_week(out), 18L)
+
+  # 4-team era: no CFP game in January but the title game, so January games join it
+  four <- g[-c(2, 6), ]
+  four$notes[3] <- "CFP Semifinal at the Rose Bowl"
+  four$notes[5] <- "CFP NATIONAL CHAMPIONSHIP GAME PRES. BY AT&T"
+  out4 <- add_week_seq(four)
+  expect_equal(out4$week_seq, c(14L, 15L, 16L, 16L, 17L, 17L))
+  expect_equal(out4$week_label[5:6], c("Championship", "Championship"))
+})
+
+test_that("seasons before 2026 keep one postseason week", {
+  g <- tibble::tibble(season = 2025L, week = c(14L, 1L, 1L), season_type = c("regular", "postseason", "postseason"),
+                      start_date = c("2025-12-06T17:00:00Z", "2025-12-20T17:00:00Z", "2026-01-20T00:30:00Z"),
+                      notes = c(NA, "College Football Playoff First Round Game", "College Football Playoff National Championship"))
+  out <- add_week_seq(g)
+  expect_equal(out$week_seq, c(14L, 15L, 15L))
+  expect_equal(out$week_label[2:3], c("Postseason", "Postseason"))
+})
+
+test_that("only the final postseason round gets the final poll", {
+  polls <- tibble::tibble(poll = "AP Top 25", season_type = c("regular", "postseason"), week = c(16L, 1L),
+                          team_id = c(1L, 2L), rank = 1L)
+  expect_equal(poll_for_week(polls, 15L, 15L, "AP Top 25", 18L)$team_id, 1L)
+  expect_null(poll_for_week(polls, 16L, 15L, "AP Top 25", 18L))
+  expect_equal(poll_for_week(polls, 18L, 15L, "AP Top 25", 18L)$team_id, 2L)
+})
+
 test_that("week 0 games get their own week and later weeks move up one", {
   # 2026: a weekend of games (Aug 29, plus a Sunday-UTC kickoff that is Saturday night Eastern)
   # filed under week 1, whose main Saturday is Sep 5; a Thursday Sep 3 opener stays in week 1

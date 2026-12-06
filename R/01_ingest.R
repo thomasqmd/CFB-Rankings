@@ -138,31 +138,82 @@ week0_games <- function(games) {
   w1 & !is.na(day) & day < main - 4
 }
 
-#' Consecutive week index: postseason games (which CFBD numbers from week 1 again) all
-#' share week_seq = last regular-season week + 1. Spring games (the 2020 FCS season, played
-#' Feb-May 2021) follow the fall postseason in date order: spring week w is week_seq
-#' last_reg + 1 + w, and the spring postseason comes after the last spring week.
-#' A season with week 0 games (week0_games()) gives them week_seq 1 and moves every later week
-#' up one, so week 0's results inform the week-1 predictions; CFBD's week stays in `week`.
+#' Postseason rounds: CFBD files every postseason game under one season type, but bowl season
+#' runs six weeks, so it is split by kickoff date (US Eastern) into up to four rounds:
+#'   1 December bowls     before Dec 24 (12-team era: the CFP first round)
+#'   2 New Year's bowls   Dec 24 - Jan 5 (CFP quarterfinals; the 4-team era's semifinals)
+#'   3 Semifinals         Jan 6 on, when a CFP game other than the title game is played then
+#'   4 Championship       the CFP title game, plus round 3's games when it has no CFP game
+#' Postseason games kicked off after Jan 31 (the 2020 FCS playoffs, played in spring 2021) are
+#' not rounds: they belong to the spring postseason. Returns the round (1-4, NA for other games).
+#' Seasons before POST_ROUNDS_FROM keep one postseason week (round 1, labelled "Postseason"):
+#' splitting them would change every later season's carried-over prior and so every published fit.
+POST_ROUNDS_FROM <- 2026L
+POST_ROUND_LABELS <- c("December bowls", "New Year's bowls", "Semifinals", "Championship")
+postseason_round <- function(games) {
+  post <- games$season_type == "postseason"
+  if (!all(c("start_date", "season", "notes") %in% names(games)))
+    return(ifelse(post, 1L, NA_integer_))
+  day <- as.Date(as.POSIXct(games$start_date, format = "%Y-%m-%dT%H:%M:%OS", tz = "UTC"), tz = "America/New_York")
+  s <- games$season
+  rd <- dplyr::case_when(
+    !post ~ NA_integer_,
+    s < POST_ROUNDS_FROM ~ 1L,
+    is.na(day) ~ 2L,
+    day > as.Date(sprintf("%d-01-31", s + 1L)) ~ NA_integer_,
+    day < as.Date(sprintf("%d-12-24", s)) ~ 1L,
+    day < as.Date(sprintf("%d-01-06", s + 1L)) ~ 2L,
+    TRUE ~ 3L
+  )
+  cfp <- post & grepl("College Football Playoff|\\bCFP\\b", games$notes, ignore.case = TRUE)
+  title <- cfp & grepl("National Championship", games$notes, ignore.case = TRUE)
+  rd[title & !is.na(rd) & s >= POST_ROUNDS_FROM] <- 4L
+  if (!any(rd == 3L & cfp & !title, na.rm = TRUE)) rd[rd %in% 3L] <- 4L
+  rd
+}
+
+#' Postseason games kicked off after Jan 31 that CFBD files as "postseason" (four 2020 FCS playoff
+#' games) are the spring postseason
+late_postseason <- function(games) games$season_type == "postseason" & is.na(postseason_round(games))
+
+#' The week of the final postseason round (the last regular week + 1 before any are scheduled)
+final_postseason_week <- function(games) {
+  last_reg <- max(games$week_seq[games$season_type == "regular"])
+  post <- games$week_seq[games$season_type == "postseason" & games$week_label %in% c(POST_ROUND_LABELS, "Postseason")]
+  if (length(post)) max(post) else last_reg + 1L
+}
+
+#' Consecutive week index. Postseason rounds (postseason_round(), CFBD numbers postseason weeks
+#' from 1 again) follow the last regular-season week, one week each, numbered without gaps.
+#' Spring games (the 2020 FCS season, played Feb-May 2021) follow the fall postseason in date
+#' order: spring week w is week_seq last_post + w, and the spring postseason comes after the last
+#' spring week. A season with week 0 games (week0_games()) gives them week_seq 1 and moves every
+#' later week up one, so week 0's results inform the week-1 predictions; CFBD's week stays in `week`.
 add_week_seq <- function(games) {
   wk0 <- week0_games(games)
   shift <- as.integer(any(wk0))
   last_reg <- max(games$week[games$season_type == "regular"], na.rm = TRUE) + shift
+  rd <- postseason_round(games)
+  rounds <- sort(unique(rd[!is.na(rd)]))
+  late <- games$season_type == "postseason" & is.na(rd)
   spring <- games$season_type == "spring_regular"
+  spring_post <- games$season_type == "spring_postseason" | late
+  last_post <- last_reg + length(rounds)
   last_spring <- if (any(spring)) max(games$week[spring], na.rm = TRUE) else 0L
+  rounds_on <- all(c("start_date", "season", "notes") %in% names(games)) && all(games$season >= POST_ROUNDS_FROM)
   games |>
     dplyr::mutate(
       week_seq = dplyr::case_when(
-        season_type == "postseason" ~ last_reg + 1L,
-        season_type == "spring_regular" ~ last_reg + 1L + week,
-        season_type == "spring_postseason" ~ last_reg + 2L + last_spring,
+        !is.na(rd) ~ last_reg + match(rd, rounds),
+        spring ~ last_post + week,
+        spring_post ~ last_post + last_spring + 1L,
         wk0 ~ 1L,
         TRUE ~ week + shift
       ),
       week_label = dplyr::case_when(
-        season_type == "postseason" ~ "Postseason",
-        season_type == "spring_regular" ~ paste("Spring week", week),
-        season_type == "spring_postseason" ~ "Spring postseason",
+        !is.na(rd) ~ if (rounds_on) POST_ROUND_LABELS[pmax(rd, 1L)] else "Postseason",
+        spring ~ paste("Spring week", week),
+        spring_post ~ "Spring postseason",
         wk0 ~ "Week 0",
         TRUE ~ paste("Week", week)
       )

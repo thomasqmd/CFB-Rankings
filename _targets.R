@@ -66,6 +66,11 @@ season_targets <- function(s) {
       bquote(run_snapshot(.(sym("inputs")), cfg = cfg, champions = .(sym("champs")))),
       pattern = bquote(map(.(sym("inputs")))), iteration = "list"),
     # The published (current-season) snapshot must pass the convergence gates
+    # Playoff bracket odds (12-team seasons): refits each week from the field's announcement on
+    if (s >= 2024L) tar_target_raw(paste0("bracket_", s), bquote(season_bracket(.(sym("data"))))),
+    if (s >= 2024L) tar_target_raw(paste0("cfp_", s),
+      bquote(run_cfp_week(.(sym("inputs")), .(sym("bracket")), cfg = cfg)),
+      pattern = bquote(map(.(sym("inputs")))), iteration = "list"),
     tar_target_raw(paste0("checks_", s),
       bquote(run_checks(.(sym("inputs")), cfg = cfg, strict = .(is_current))))
   )
@@ -118,6 +123,8 @@ list(
 
   tar_target_raw("season_data", as.call(c(quote(list), setNames(data_syms, SEASONS)))),
   tar_target_raw("snapshots", as.call(c(quote(combine_snapshots), snap_syms))),
+  tar_target_raw("cfp_odds", bquote(dplyr::bind_rows(unname(.(as.call(c(quote(c),
+    lapply(paste0("cfp_", SEASONS[SEASONS >= 2024L]), as.symbol)))))))),
   tar_target_raw("checks", as.call(c(quote(list), setNames(check_syms, SEASONS)))),
   # Full-draw refits (week 1 and final week of the last complete season) for the
   # paper's supplementary posterior checks
@@ -206,7 +213,7 @@ list(
   tar_target(game_times, { sync; read_game_times(DB_PATH) }),
   tar_target(dashboard_data, build_dashboard_data(ratings, snapshots, games_all, teams_meta, backtest, cfg,
                                                   sp = sp_ratings, game_times = game_times,
-                                                  predictions = predictions)),
+                                                  predictions = predictions, cfp = cfp_odds)),
 
   # The stylesheet, logos and headline overrides are tracked too, so editing only them re-renders the dashboard
   tar_quarto(dashboard, path = "docs/dashboard.qmd", quiet = TRUE,

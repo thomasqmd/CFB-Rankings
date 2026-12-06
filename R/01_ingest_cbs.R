@@ -179,9 +179,11 @@ cbs_as_polls <- function(cbs, games) {
   week_end <- tapply(d, games$week_seq, \(x) stats::quantile(as.numeric(x), 0.9, type = 1))
   weeks <- as.integer(names(week_end))
   last_reg <- max(games$week_seq[games$season_type == "regular"])
+  final <- final_postseason_week(games)
   cbs$after_week <- vapply(as.numeric(cbs$updated), \(u) max(c(0L, weeks[week_end <= u])), integer(1))
   cbs |>
-    dplyr::filter(!is.na(team_id)) |>
+    # Between postseason rounds the ranking stands for no snapshot (as with the AP poll)
+    dplyr::filter(!is.na(team_id), after_week <= last_reg | after_week >= final) |>
     dplyr::group_by(after_week) |>
     dplyr::filter(updated == max(updated)) |>
     dplyr::ungroup() |>

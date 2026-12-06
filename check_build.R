@@ -64,8 +64,23 @@ report(if (nrow(unplayed)) "WARN" else "PASS", "Unfinished games in snapshot wee
 
 rt <- tar_read(ratings) |> filter(season == cur, week == latest$week, tier == 1)
 n_cbs <- sum(!is.na(rt$cbs_rank))
-report(if (n_cbs >= 130) "PASS" else if (n_cbs > 0) "WARN" else "FAIL", "CBS Sports 138 for latest week",
-       sprintf("%d teams ranked%s", n_cbs, if (n_cbs > 0 && n_cbs < 130) " (top 25 only: no full-page capture)" else ""))
+between_rounds <- latest$week_label %in% POST_ROUND_LABELS && latest$week < final_postseason_week(sd_cur$games)
+if (between_rounds) {
+  report("INFO", "CBS Sports 138 for latest week", "none between postseason rounds (the dashboard shows the last one)")
+} else {
+  report(if (n_cbs >= 130) "PASS" else if (n_cbs > 0) "WARN" else "FAIL", "CBS Sports 138 for latest week",
+         sprintf("%d teams ranked%s", n_cbs, if (n_cbs > 0 && n_cbs < 130) " (top 25 only: no full-page capture)" else ""))
+}
+
+# Playoff bracket odds: 12 teams per snapshot, one champion's worth of probability
+co <- tar_read(cfp_odds)
+if (nrow(co)) {
+  cs <- co |> group_by(season, week) |> summarise(n = n(), champ = sum(p_champ), final = sum(p_final), .groups = "drop")
+  bad <- cs |> filter(n != 12 | abs(champ - 1) > 1e-6 | abs(final - 2) > 1e-6)
+  report(if (nrow(bad)) "FAIL" else "PASS", "CFP bracket odds",
+         sprintf("%d snapshots (%s)%s", nrow(cs), paste(unique(cs$season), collapse = ", "),
+                 if (nrow(bad)) paste0("; inconsistent: ", paste(bad$season, bad$week, collapse = ", ")) else ""))
+}
 
 dc <- tar_read(data_checks) |> filter(season == cur)
 section(sprintf("Data integrity (%d through week %d, against the previous seasons)", cur, dc$week[1]))

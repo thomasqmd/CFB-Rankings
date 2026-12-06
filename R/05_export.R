@@ -11,6 +11,34 @@ conference_group <- function(conf, season, tier) {
                    power ~ "Power", TRUE ~ "Group")
 }
 
+#' A postseason game's event name from CFBD's notes, without the sponsor's "presented by" tail
+event_name <- function(notes) {
+  x <- sub("\\s+(presented|pres\\.)\\s+by\\s+.*$", "", notes, ignore.case = TRUE)
+  caps <- !is.na(x) & !grepl("[a-z]", x)
+  x[caps] <- gsub("\\bCfp\\b", "CFP", tools::toTitleCase(tolower(x[caps])))
+  x <- sub("^College Football Playoff\\b", "CFP", x)
+  sub("\\s+Game$", "", x)
+}
+
+#' Between postseason rounds no poll is released (poll_for_week()), so on the dashboard those
+#' snapshots show the latest poll: the one after the last regular-season week
+carry_polls <- function(rank_rows, snaps_meta) {
+  cols <- intersect(c("ap", "coaches", "cfp", "cbs"), names(rank_rows))
+  post <- snaps_meta |> dplyr::filter(label %in% POST_ROUND_LABELS)
+  if (nrow(post) == 0 || length(cols) == 0) return(rank_rows)
+  base <- snaps_meta |> dplyr::filter(!label %in% c(POST_ROUND_LABELS, "Postseason"), w > 0) |>
+    dplyr::semi_join(post, by = "s") |> dplyr::group_by(s) |> dplyr::summarise(base_w = max(w), .groups = "drop")
+  empty <- rank_rows |> dplyr::semi_join(post, by = c("s", "w")) |> dplyr::group_by(s, w) |>
+    dplyr::filter(all(dplyr::if_all(dplyr::all_of(cols), is.na))) |> dplyr::ungroup() |> dplyr::distinct(s, w)
+  if (nrow(empty) == 0) return(rank_rows)
+  fill <- rank_rows |> dplyr::inner_join(base, by = "s") |> dplyr::filter(w == base_w) |>
+    dplyr::select(s, id, dplyr::all_of(cols))
+  key <- paste(rank_rows$s, rank_rows$w) %in% paste(empty$s, empty$w)
+  got <- dplyr::left_join(rank_rows[key, c("s", "id")], fill, by = c("s", "id"))
+  for (cc in cols) rank_rows[[cc]][key] <- got[[cc]]
+  rank_rows
+}
+
 clean_color <- function(x) ifelse(is.na(x) | !grepl("^#[0-9A-Fa-f]{6}$", x), NA_character_, x)
 
 #' @param sp each season's latest SP+ (read_sp()). CFBD has no weekly SP+ history, so it is shown on
@@ -20,7 +48,7 @@ clean_color <- function(x) ifelse(is.na(x) | !grepl("^#[0-9A-Fa-f]{6}$", x), NA_
 #' @param game_times kickoff-time-TBD flags (read_game_times()); dates and times are US Central
 #' @return list of data frames, each small enough to inline in a static HTML page
 build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, backtest, cfg, sp = NULL,
-                                 game_times = NULL, predictions = snapshots$predictions) {
+                                 game_times = NULL, predictions = snapshots$predictions, cfp = NULL) {
   params <- snapshots$params
 
   last_week <- params |> dplyr::group_by(season) |> dplyr::summarise(last = max(week), .groups = "drop")
@@ -126,6 +154,7 @@ build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, back
       venue = dplyr::case_when(neutral_site ~ "N", home ~ "H", TRUE ~ "A"),
       pts = if (home) home_points else away_points, opp_pts = if (home) away_points else home_points,
       ot = ot,
+      bowl = ifelse(season_type == "postseason", event_name(notes), NA_character_),
       pre_wp = round(if (home) pre_wp else 1 - pre_wp, 3),
       pre_margin = round(sgn * pre_margin, 1),
       fut_wp = round(if (home) fut_wp else 1 - fut_wp, 3),
@@ -147,6 +176,13 @@ build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, back
                                             pts > opp_pts ~ "W", TRUE ~ "L")) |>
     dplyr::arrange(s, id, wk, date)
 
+  rank_rows <- carry_polls(rank_rows, snaps_meta)
+
+  # Playoff bracket odds at each snapshot from the field's announcement on (run_cfp_week())
+  cfp_rows <- if (is.null(cfp) || nrow(cfp) == 0) NULL else cfp |>
+    dplyr::transmute(s = season, w = week, seed, id = team_id,
+                     dplyr::across(c(p_qf, p_sf, p_final, p_champ), \(x) round(x, 3)))
+
   teams <- teams_meta |>
     dplyr::filter(team_id %in% unique(c(ratings$team_id))) |>
     dplyr::transmute(id = team_id, school, abbr = abbreviation, mascot,
@@ -156,6 +192,7 @@ build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, back
     snaps = snaps_meta,
     ranks = rank_rows,
     games = game_rows,
+    cfp = cfp_rows,
     teams = teams,
     backtest = list(
       overall = backtest$overall |> dplyr::mutate(dplyr::across(where(is.numeric), \(x) round(x, 3))),
