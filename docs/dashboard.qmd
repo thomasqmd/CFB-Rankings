@@ -68,14 +68,18 @@ htl.html`<span>${dateLong} · ${snap.n_games.toLocaleString()} games</span>`
 ```
 :::
 ::: {.strip-ctl .ctl}
+::: {.sel-season}
 ```{ojs}
 viewof season = Inputs.select(seasons, { label: "Season", value: seasons[0], format: String })
 ```
+:::
+::: {.sel-week}
 ```{ojs}
 viewof week = Inputs.select(seasonSnaps.map(d => d.w), {
   label: "Through", value: seasonSnaps.at(-1).w, format: w => seasonSnaps.find(d => d.w === w).label
 })
 ```
+:::
 ```{ojs}
 htl.html`<div>${themeButton}</div>`
 ```
@@ -144,10 +148,12 @@ viewof teamId = teamPicker(fbs, teamConf, "Team", pickedTeam ?? byRes[0].id)
 :::
 :::
 ```{ojs}
-htl.html`<section class="team-top"><div class="tc" style="gap:14px;min-width:0">${logo(tRow.id, 52)}<div style="min-width:0">
+htl.html`<section class="team-top">
+  <span class="team-logo">${logo(tRow.id, 52)}</span>
   <h1 class="disp">${tRow.team}</h1>
-  <div class="team-meta">${[tRow.conf, `${tRow.wins}–${tRow.losses}${tSim && tSim.cg > 0 ? ` (${tSim.cw}–${tSim.cl})` : ""}`, tSim && tSim.left === 0 && tSim.p_title >= 0.9999 ? `${tRow.conf} champ` : null, tSim && tSim.left === 0 && tSim.p_cfp >= 0.9999 ? (bySeed.size && cfpRows.find(x => x.id === tRow.id) ? `CFP #${cfpRows.find(x => x.id === tRow.id).seed} seed` : "Playoff berth") : null, tRow.ap ? `AP #${tRow.ap}` : null, tRow.cfp ? `CFP #${tRow.cfp}` : null, tRow.sp_rk ? `SP+ #${tRow.sp_rk}` : null].filter(Boolean).map(s => htl.html`<span>${s}</span>`)}</div></div></div>
-  <button type="button" class="btn" onclick=${() => goCompare(tRow.id)}>Compare</button></section>`
+  <button type="button" class="btn team-cmp" onclick=${() => goCompare(tRow.id)}>Compare</button>
+  <div class="team-meta-wrap"><div class="team-meta">${[tRow.conf, `${tRow.wins}–${tRow.losses}${tSim && tSim.cg > 0 ? ` (${tSim.cw}–${tSim.cl})` : ""}`, tSim && tSim.left === 0 && tSim.p_title >= 0.9999 ? `${tRow.conf} champ` : null, tSim && tSim.left === 0 && tSim.p_cfp >= 0.9999 ? (bySeed.size && cfpRows.find(x => x.id === tRow.id) ? `CFP #${cfpRows.find(x => x.id === tRow.id).seed} seed` : "Playoff berth") : null, tRow.ap ? `AP #${tRow.ap}` : null, tRow.cfp ? `CFP #${tRow.cfp}` : null, tRow.sp_rk ? `SP+ #${tRow.sp_rk}` : null].filter(Boolean).map(s => htl.html`<span>${s}</span>`)}</div></div>
+</section>`
 ```
 ```{ojs}
 htl.html`<div>${teamBody}</div>`
@@ -281,13 +287,18 @@ htl.html`<section class="lede"><h1 class="disp">${headline("conference", confHea
 ::: {.ctl}
 ```{ojs}
 viewof raceConf = {
-  const pref = simRows.find(d => d.id === (racePick ?? pickedTeam))?.conf
-  return Inputs.select(simConfs, { label: "Conference", value: simConfs.includes(pref) ? pref : simConfs.includes("SEC") ? "SEC" : simConfs[0] })
+  const saved = typeof window !== "undefined" ? window.__cfbRaceConf : null
+  const pref = (saved && confList.includes(saved)) ? saved
+    : simLive ? simRows.find(d => d.id === (racePick ?? pickedTeam))?.conf : fbs.find(d => d.id === pickedTeam)?.conf
+  const val = confList.includes(pref) ? pref : confList.includes("SEC") ? "SEC" : confList[0]
+  const el = Inputs.select(confList, { label: "Conference", value: val })
+  el.addEventListener("input", () => { if (typeof window !== "undefined") window.__cfbRaceConf = el.value })
+  return el
 }
 ```
 ```{ojs}
 viewof raceTeam = {
-  if (raceDone) return Object.assign(htl.html`<span hidden></span>`, { value: null })
+  if (!simLive || raceDone) return Object.assign(htl.html`<span hidden></span>`, { value: null })
   const opts = simRows.filter(d => d.conf === raceConf).sort((a, b) => b.p_title - a.p_title || b.p_ccg - a.p_ccg)
   const pref = [racePick, pickedTeam].find(id => opts.some(d => d.id === id))
   return Inputs.select(opts.map(d => d.id), { label: "Team", format: id => opts.find(d => d.id === id).team, value: pref ?? opts[0]?.id })
@@ -457,8 +468,8 @@ themeButton = {
 ```{ojs}
 //| output: false
 // ---- formatting ---------------------------------------------------------------------
-fmtSigned = (x, d = 1) => x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d)
-fmtPct = x => x == null ? "–" : x >= 0.995 ? ">99%" : x < 0.005 ? (x > 0 ? "<1%" : "0%") : Math.round(x * 100) + "%"
+fmtSigned = (x, d = 1) => x == null || !Number.isFinite(x) ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d)
+fmtPct = x => x == null || !Number.isFinite(x) ? "–" : x >= 0.995 ? ">99%" : x < 0.005 ? (x > 0 ? "<1%" : "0%") : Math.round(x * 100) + "%"
 ord = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]) }
 // Snapshot w is one ahead of the week it covers (w = 1 is "Week 0"); this gives the week's number
 weekNum = w => (seasonSnaps.find(d => d.w === w)?.label ?? `Week ${w}`).replace("Week ", "")
@@ -475,7 +486,7 @@ genAt = new Date(cfg.generated.slice(0, 16).replace(" ", "T"))
 dateLong = genAt.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })
 updatedAt = `${genAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace("AM", "a.m.").replace("PM", "p.m.")} ${cfg.generated.slice(17)}`
 headline = (key, auto) => {
-  const live = key === "conference" || (key === "postseason" && postMode === "projection")
+  const live = (key === "conference" && simLive) || (key === "postseason" && postMode === "projection")
   const s = live ? sim_meta.season : season, w = live ? sim_meta.week : snap.w
   return OVERRIDES.find(o => o.season === s && o.week === w && o.tab === key)?.text ?? auto
 }
@@ -1090,6 +1101,15 @@ gamesHeadline = {
     return `Model favors ${fav} by ${Math.abs(m).toFixed(1)} (Vegas: ${Math.abs(big.line).toFixed(1)})`
   }
   const fin = gamesFinal.filter(g => gm(g) != null && g.pts !== g.opp_pts)
+  if (gamesUp.length) {
+    const wkLabStr = G.find(d => d.s === season && d.wk === gamesWeek)?.label ?? `Week ${gamesWeek}`
+    const close = d3.least(gamesUp.filter(g => gm(g) != null && isRanked(g)), g => Math.abs(gm(g))) ?? gamesUp.find(g => gm(g) != null)
+    if (close && gamesUp.length === 1) {
+      const m = gm(close), fav = m >= 0 ? close.team : close.opp
+      return `Model favors ${fav} by ${Math.abs(m).toFixed(1)} over ${m >= 0 ? close.opp : close.team}`
+    }
+    return close ? `${close.opp} ${where(close)} ${close.team} headlines ${wkLabStr}` : `${gamesUp.length} games in ${wkLabStr}`
+  }
   return fin.length ? `Model picks ${d3.sum(fin, g => Math.sign(gm(g)) === Math.sign(g.pts - g.opp_pts))} of ${fin.length} winners` : "No games this week"
 }
 ```
@@ -1129,12 +1149,12 @@ gamesBody = {
     if (!rows.length) return empty("No games match these filters.")
     if (!rows.some(g => g.bowl != null)) {
       if (rows.length === 1 && card === upCard) return featUpCard(rows[0])
-      return htl.html`<div class=${rows.length === 1 ? "cards cards-1" : card === finCard ? "cards broadsheet-list" : "cards"}>${rows.map(card)}</div>`
+      return htl.html`<div class=${rows.length === 1 ? "cards cards-1" : "cards broadsheet-list"}>${rows.map(g => card(g))}</div>`
     }
     const days = d3.groups([...rows].sort((a, b) => a.date.localeCompare(b.date)), g => g.date)
     return htl.html`<div style="display:flex;flex-direction:column;gap:20px">${days.map(([day, gs]) => htl.html`<div>
       <div class="sec-h" style="margin:0 0 10px;padding-top:10px"><h3 class="disp" style="margin:0">${dayFmt(day)}</h3><span class="note">${gs.length} game${gs.length === 1 ? "" : "s"}</span></div>
-      <div class="cards">${gs.map(card)}</div></div>`)}</div>`
+      <div class="cards broadsheet-list">${gs.map(g => card(g))}</div></div>`)}</div>`
   }
   return htl.html`<div style="display:flex;flex-direction:column;gap:24px">
     ${gamesUp.length && up.length ? htl.html`<section><div class="sec-h"><div>${eyebrow("Upcoming", "var(--pow-t)")}<h2 class="disp">${label(gamesWeek)}</h2></div></div>
@@ -1160,7 +1180,8 @@ gameCards = {
   const shortDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })
   const upCard = (g, hideBowl = false, wpOverride = null, seedMap = null) => {
     const e = g.line == null || gm(g) == null ? null : gm(g) - g.line
-    const wp = wpOverride ?? gwp(g)
+    const rawWp = typeof wpOverride === "number" && Number.isFinite(wpOverride) ? wpOverride : gwp(g)
+    const wp = typeof rawWp === "number" && Number.isFinite(rawWp) ? rawWp : null
     const oppP = wp == null ? null : 1 - wp
     const pBadge = (p, isFav) => p == null ? "" : htl.html`<span style=${{ fontSize: "13.5px", fontWeight: isFav ? 700 : 500, color: isFav ? "var(--ink)" : "var(--ink-3)" }}>${fmtPct(p)}</span>`
     const homeFav = wp != null && wp > 0.504, oppFav = wp != null && oppP > 0.504
@@ -1409,6 +1430,7 @@ simRows = {
   })
 }
 simConfs = [...new Set(simRows.filter(d => d.cg > 0).map(d => d.conf))].sort()
+confList = simLive ? simConfs : [...new Set(fbs.map(d => d.conf))].filter(c => c && !/Indep/.test(c)).sort()
 simBannerEl = () => htl.html`<p class="note" style="margin:0">Simulated ${sim_meta.sims.toLocaleString()} times from the ${sim_meta.season} ${sim_meta.week_label} ratings, game by game.
   ${sim_meta.games_left} regular-season game${sim_meta.games_left === 1 ? "" : "s"} left.${simLive ? "" : htl.html` <strong>The season and week picked above don't apply to this page.</strong>`}</p>`
 // A conference whose champion is settled (title game played, or no games left): the champion,
@@ -1421,8 +1443,50 @@ confDecided = conf => {
   const g = ru ? G.filter(x => x.s === sim_meta.season && x.id === ch.id && x.opp_id === ru.id && x.result === "W").sort((a, b) => b.wk - a.wk)[0] : null
   return { ch, ru, g }
 }
-raceDone = confDecided(raceConf)
+raceDone = simLive ? confDecided(raceConf) : null
+// Dynamic conference standings for any historical season or non-live week
+confWeekData = {
+  if (simLive) return null
+  const members = fbs.filter(d => d.conf === raceConf)
+  const confOf = new Map(fbs.map(d => [d.id, d.conf]))
+  const wkCounts = d3.rollup(G.filter(g => g.s === season && g.bowl == null), v => v.length / 2, g => g.wk)
+  const bigWks = [...wkCounts].filter(([, n]) => n >= 25).map(([w]) => w)
+  const lastRegWk = d3.max(bigWks) ?? 99
+  const ccgWk = lastRegWk + 1
+  const regGames = G.filter(g => g.s === season && g.wk <= Math.min(snap.w, lastRegWk) && g.result != null && g.bowl == null
+    && confOf.get(g.id) === raceConf && confOf.get(g.opp_id) === raceConf)
+  const rec = d3.rollup(regGames, v => ({ w: v.filter(g => g.result === "W").length, l: v.filter(g => g.result === "L").length }), g => g.id)
+  let ch = null, ru = null, cg = null
+  if (snap.w >= ccgWk) {
+    const ccgs = G.filter(g => g.s === season && g.wk === ccgWk && g.result === "W" && g.bowl == null
+      && confOf.get(g.id) === raceConf && confOf.get(g.opp_id) === raceConf)
+    if (ccgs.length === 1) {
+      cg = ccgs[0]
+      ch = members.find(d => d.id === cg.id) ?? null
+      ru = members.find(d => d.id === cg.opp_id) ?? null
+    }
+  }
+  const ovPct = d => (d.wins ?? 0) / Math.max(1, (d.wins ?? 0) + (d.losses ?? 0))
+  const rows = members.map(d => ({ ...d, cw: rec.get(d.id)?.w ?? 0, cl: rec.get(d.id)?.l ?? 0 }))
+    .sort((a, b) => (b.id === ch?.id) - (a.id === ch?.id) || (b.id === ru?.id) - (a.id === ru?.id)
+      || ((b.cw + b.cl) > 0) - ((a.cw + a.cl) > 0)
+      || (b.cw / Math.max(1, b.cw + b.cl)) - (a.cw / Math.max(1, a.cw + a.cl))
+      || b.cw - a.cw || ovPct(b) - ovPct(a) || (b.wab ?? -99) - (a.wab ?? -99) || (a.prk ?? 999) - (b.prk ?? 999))
+  return { rows, ch, ru, cg }
+}
 confHeadline = {
+  if (!simLive) {
+    const { rows, ch, ru, cg } = confWeekData ?? { rows: [] }
+    if (!rows.length) return raceConf
+    if (ch) return cg ? `${ch.team} wins ${raceConf} title, ${cg.pts}–${cg.opp_pts} over ${ru.team}` : `${ch.team} wins ${raceConf} title`
+    const top = rows[0]
+    if (top.cw + top.cl === 0) return `${top.team} tops ${raceConf} in ${snap.label} power`
+    const topPct = top.cw / (top.cw + top.cl)
+    const tied = rows.filter(r => r.cw + r.cl > 0 && Math.abs(r.cw / (r.cw + r.cl) - topPct) < 1e-9 && r.cw === top.cw && r.cl === top.cl)
+    if (tied.length === 1) return `${top.team} leads ${raceConf} at ${top.cw}–${top.cl}`
+    if (tied.length === 2) return `${tied[0].team}, ${tied[1].team} share ${raceConf} lead at ${top.cw}–${top.cl}`
+    return `${tied.length}-way tie atop ${raceConf} at ${top.cw}–${top.cl}`
+  }
   const t = simRows.filter(d => d.conf === raceConf).sort((a, b) => b.p_title - a.p_title)[0]
   if (!t) return raceConf
   const k = raceDone
@@ -1434,6 +1498,7 @@ confHeadline = {
 ```{ojs}
 //| output: false
 confBody = {
+  if (!simLive) return confSnapView
   if (raceDone) return confFinal
   const rows = simRows.filter(d => d.conf === raceConf).sort((a, b) => b.p_title - a.p_title || b.p_ccg - a.p_ccg || b.xcw - a.xcw)
   const d = simRows.find(x => x.id === raceTeam)
@@ -1468,8 +1533,34 @@ confBody = {
 
 ```{ojs}
 //| output: false
+// Historical or non-live week standings table
+confSnapView = {
+  if (simLive || !confWeekData) return htl.html``
+  const { rows, ch, ru } = confWeekData
+  const hasSp = rows.some(r => r.sp != null)
+  return htl.html`<div style="display:flex;flex-direction:column;gap:20px">
+    <section style="border-top:3px double var(--navy);padding-top:10px">
+      <div class="tbl-wrap"><table class="t conf-tbl"><thead>
+        <tr class="t-groups"><th></th><th colspan="2"><span style="color:var(--ink-3);border-bottom:2px solid var(--field)">Record</span></th>
+          <th colspan="2" class="hide-xs"><span style="color:var(--res-t);border-bottom:2px solid var(--res)">Resume</span></th>
+          <th colspan="4" class="hide-sm"><span style="color:var(--pow-t);border-bottom:2px solid var(--pow)">Power</span></th>
+          ${hasSp ? htl.html`<th class="hide-sm"><span style="color:var(--ink-3);border-bottom:2px solid var(--field)">Context</span></th>` : ""}</tr>
+        <tr><th>Team</th><th class="n">Conf.</th><th class="n">Overall</th><th class="n gsep hide-xs">WAB</th><th class="n">Resume #</th><th class="n gsep hide-xs">Power</th><th class="n">Pwr #</th><th class="n hide-sm">Off #</th><th class="n hide-sm">Def #</th>${hasSp ? htl.html`<th class="n gsep hide-sm">SP+</th>` : ""}</tr></thead>
+      <tbody>${rows.map(r => htl.html`<tr><td>${teamCell(r, r.id === ch?.id ? "Champion" : r.id === ru?.id ? "Runner-up" : "", 24)}</td>
+          <td class="n"><strong>${r.cw}–${r.cl}</strong></td><td class="n">${r.wins ?? "–"}–${r.losses ?? "–"}</td>
+          <td class="n gsep hide-xs">${r.wab == null ? "–" : fmtSigned(r.wab, 2)}</td>
+          <td class="n">${r.rrk ?? "–"}</td>
+          <td class="n gsep hide-xs">${r.pw == null ? "–" : fmtSigned(r.pw)}</td>
+          <td class="n">${r.prk ?? "–"}</td>
+          <td class="n muted hide-sm">${r.off_rk ?? "–"}</td>
+          <td class="n muted hide-sm">${r.def_rk ?? "–"}</td>
+          ${hasSp ? htl.html`<td class="n gsep muted hide-sm">${r.sp == null ? "–" : fmtSigned(r.sp)}</td>` : ""}</tr>`)}</tbody></table></div>
+      <p class="note">Standings through ${snap.label} (${season}). Title-game odds simulate the latest week (${sim_meta.season} ${sim_meta.week_label}).</p></section>
+  </div>`
+}
 // Settled conference: the champion, the title game, and the final standings
 confFinal = {
+  if (!raceDone) return htl.html``
   const { ch, ru, g } = raceDone
   const now = new Map(R.filter(d => d.s === sim_meta.season && d.w === sim_meta.week && d.tier === 1).map(d => [d.id, d]))
   const info = id => now.get(id) ?? {}
@@ -1544,42 +1635,67 @@ projTiles = {
 // Mirrored bracket: the 1-8-9 and 4-5-12 quarters on the left meet in one semifinal, 2-7-10 and
 // 3-6-11 on the right in the other. Narrow screens get four stacked quarter blocks.
 projBracket = {
-  const W = 1216, H = 470, BW = 210, BH = 40, X = { fr: 0, qf: 236 }
-  const short = d => d.team.length > 11 ? (TEAMS.get(d.id)?.abbr ?? d.team) : d.team
-  const box = (x, y, k, mirror) => { const d = field[k - 1]
-    const sx = mirror ? x + BW - 16 : x + 16, lx = mirror ? x + BW - 58 : x + 34, nx = mirror ? x + BW - 66 : x + 66, px = mirror ? x + 10 : x + BW - 10
-    return htl.svg`<g><title>${`${k}. ${d.team}: ${fmtPct(d.p_cfp)} to make the field`}</title><rect x=${x} y=${y} width=${BW} height=${BH} rx="6" fill="var(--card)" stroke="var(--rule-2)"/>
-      <text x=${sx} y=${y + 25} text-anchor="middle" font-family="var(--mono)" font-size="13" fill="var(--ink-3)">${k}</text>${logoSvg(d.id, lx, y + 9, 22)}
-      <text x=${nx} y=${y + 25} text-anchor=${mirror ? "end" : "start"} font-size="13" font-weight="700" fill="var(--ink)">${short(d)}</text>
-      <text x=${px} y=${y + 25} text-anchor=${mirror ? "start" : "end"} font-size="13" fill="var(--ink-3)">${fmtPct(d.p_cfp)}</text></g>` }
-  const slot = (x, y, t) => htl.svg`<rect x=${x} y=${y} width=${BW} height=${BH} rx="6" fill="none" stroke="var(--field)" stroke-dasharray="4 3"/><text x=${x + BW / 2} y=${y + 25} text-anchor="middle" font-size="13" fill="var(--ink-3)">${t}</text>`
-  const mx = x => W - x - BW
+  // Same broadsheet geometry and card typography as postBracket: left-to-right inside every box on
+  // both halves, dashed QF/SF/Final placeholders, and grouped Semifinal 1 / 2 mobile pods.
+  const W = 1216, H = 376, BW = 196, SW = 128, BH = 38, X = { fr: 0, qf: 206, sf: 412 }, CW = 56
+  const short = (d, w = BW) => d.team.length > (w < BW ? 7 : 12) ? (TEAMS.get(d.id)?.abbr ?? d.team) : d.team
+  const box = (x, y, k, w = BW) => { const d = field[k - 1]
+    return htl.svg`<g><title>${`${k}. ${d.team}: ${fmtPct(d.p_cfp)} to make the field`}</title><rect x=${x} y=${y} width=${w} height=${BH} rx="5" fill="var(--card)" stroke="var(--rule-2)"/>
+      <text x=${x + 14} y=${y + 23.5} text-anchor="middle" font-family="var(--mono)" font-size="12.5" fill="var(--ink-3)">${k}</text>${logoSvg(d.id, x + 26, y + 9, 20)}
+      <text x=${x + 51} y=${y + 23.5} font-size="13.5" font-weight="700" fill="var(--ink)">${short(d, w)}</text>
+      <text x=${x + w - 10} y=${y + 23.5} text-anchor="end" font-size="13" font-weight="500" fill="var(--ink-3)">${fmtPct(d.p_cfp)}</text></g>` }
+  const slotBox = (x, y, t, w = BW) => htl.svg`<rect x=${x} y=${y} width=${w} height=${BH} rx="5" fill="none" stroke="var(--field)" stroke-opacity="0.55" stroke-dasharray="4 3"/><text x=${x + w / 2} y=${y + 23.5} text-anchor="middle" font-size="12.5" fill="var(--ink-3)">${t}</text>`
+  const mx = (x, w = BW) => W - x - w
+  const line = d => htl.svg`<path d=${d} fill="none" stroke="var(--field)" stroke-width="1.35"/>`
+  const top = 84, bot = 278, mid = (top + bot) / 2
   const quarter = (cy, bye, a, b, mirror) => {
     const fx = mirror ? mx(X.fr) : X.fr, qx = mirror ? mx(X.qf) : X.qf
-    const fe = mirror ? fx : fx + BW, j = mirror ? fe - 19 : fe + 19, qi = mirror ? qx + BW : qx, qo = mirror ? qx : qx + BW, qj = mirror ? qo - 19 : qo + 19
-    return htl.svg`${box(fx, cy - 20, a, mirror)}${box(fx, cy + 28, b, mirror)}
-      <path d=${`M${fe} ${cy} H${j} V${cy + 48} H${fe} M${j} ${cy + 24} H${qi}`} fill="none" stroke="var(--field)" stroke-width="1.5"/>
-      ${box(qx, cy - 44, bye, mirror)}${slot(qx, cy + 4, `${a}/${b} winner`)}
-      <path d=${`M${qo} ${cy - 24} H${qj} V${cy + 24} H${qo} M${qj} ${cy} H${mirror ? qj - 19 : qj + 19}`} fill="none" stroke="var(--field)" stroke-width="1.5"/>`
+    const fe = mirror ? fx : fx + BW, j = mirror ? fe - 5 : fe + 5, qi = mirror ? qx + BW : qx, qo = mirror ? qx : qx + BW, qj = mirror ? qo - 5 : qo + 5
+    const sxi = mirror ? mx(X.sf, SW) + SW : X.sf, sj = mirror ? sxi + 5 : sxi - 5, sy = cy === top ? mid - 22 : mid + 23
+    return htl.svg`${box(fx, cy - 19, a)}${box(fx, cy + 25, b)}
+      ${line(`M${fe} ${cy} H${j} V${cy + 44} H${fe} M${j} ${cy + 22} H${qi}`)}
+      ${box(qx, cy - 41, bye)}${slotBox(qx, cy + 3, `${a}/${b} winner`)}
+      ${line(`M${qo} ${cy - 22} H${qj} V${cy + 22} H${qo} M${qj} ${cy} H${sj} V${sy} H${sxi}`)}`
   }
-  const top = 140, bot = 360
-  const semi = mirror => { const x0 = mirror ? mx(X.qf) - 38 : X.qf + BW + 38, x1 = mirror ? x0 - 30 : x0 + 30
-    return htl.svg`<path d=${`M${x0} ${top} H${x1} V${bot} H${x0} M${x1} ${(top + bot) / 2} H${mirror ? W / 2 + 70 : W / 2 - 70}`} fill="none" stroke="var(--field)" stroke-width="1.5"/>` }
-  const heads = [[X.fr + BW / 2, "FIRST ROUND"], [X.qf + BW / 2, "QUARTERFINAL"], [X.qf + BW + 68, "SEMI"]]
+  const semi = mirror => {
+    const x = mirror ? mx(X.sf, SW) : X.sf, o = mirror ? x : x + SW, j = mirror ? o - 5 : o + 5
+    return htl.svg`${slotBox(x, mid - 41, "QF winner", SW)}${slotBox(x, mid + 3, "QF winner", SW)}${line(`M${o} ${mid - 22} H${j} V${mid + 22} H${o} M${j} ${mid} H${mirror ? W / 2 + CW : W / 2 - CW}`)}`
+  }
+  const heads = [[X.fr + BW / 2, "FIRST ROUND · CFP %"], [X.qf + BW / 2, "QUARTERFINAL · BYE"], [X.sf + SW / 2, "SEMIFINAL"]]
   const svg = htl.svg`<svg width=${W} height=${H} viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="Projected 12-team bracket">
-    ${heads.map(([x, t]) => htl.svg`<text x=${x} y="22" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink-3)">${t}</text><text x=${W - x} y="22" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink-3)">${t}</text>`)}
-    <text x=${W / 2} y="22" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink-3)">FINAL</text>
+    ${heads.map(([x, t]) => htl.svg`<text x=${x} y="18" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--ink-3)">${t}</text><text x=${W - x} y="18" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--ink-3)">${t}</text>`)}
+    <text x=${W / 2} y="18" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--ink-3)">FINAL</text>
     ${quarter(top, 1, 8, 9, false)}${quarter(bot, 4, 5, 12, false)}${quarter(top, 2, 7, 10, true)}${quarter(bot, 3, 6, 11, true)}
     ${semi(false)}${semi(true)}
-    <rect x=${W / 2 - 70} y=${(top + bot) / 2 - 34} width="140" height="68" rx="8" fill="var(--sel-bg)"/>
-    <text x=${W / 2} y=${(top + bot) / 2 - 6} text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--sel-fg)">NATIONAL</text>
-    <text x=${W / 2} y=${(top + bot) / 2 + 14} text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--sel-fg)">CHAMPIONSHIP</text></svg>`
-  const team = k => { const d = field[k - 1]; return htl.html`<div class="tc" style="gap:10px;padding:8px 10px;background:var(--card);border:1px solid var(--rule-2);border-radius:6px">
-    <span style="font-family:var(--mono);font-size:13px;color:var(--ink-3);width:18px">${k}</span>${logo(d.id, 22)}<strong style="flex:1">${d.team}</strong><span class="note">${fmtPct(d.p_cfp)}</span></div>` }
-  const stack = htl.html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px">${[[1, 8, 9], [4, 5, 12], [2, 7, 10], [3, 6, 11]].map(([s, a, b]) =>
-    htl.html`<div style="display:flex;flex-direction:column;gap:6px">${team(s)}<span class="note" style="padding-left:10px">hosts the winner of</span>${team(a)}${team(b)}</div>`)}</div>`
-  return htl.html`<section>${secH("Projected bracket")}
-    <div class="bracket">${width >= 1100 ? svg : stack}</div></section>`
+    <rect x=${W / 2 - CW} y=${mid - 40} width=${2 * CW} height="80" rx="6" fill="none" stroke="var(--field)" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 3"></rect>
+    <g><text x=${W / 2} y=${mid - 5} text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="var(--ink-3)">TITLE</text>
+      <text x=${W / 2} y=${mid + 12} text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="var(--ink-3)">GAME</text></g></svg>`
+  const FW = 870, FH = 600, FX = { fr: 0, qf: 230, sf: 460, f: 692 }
+  const cys = [80, 210, 370, 500], m1 = (cys[0] + cys[1]) / 2, m2 = (cys[2] + cys[3]) / 2, M = (m1 + m2) / 2
+  const flatQuarter = (cy, bye, a, b, sy) => {
+    const fe = FX.fr + BW, j = fe + 16, qo = FX.qf + BW, qj = qo + 16
+    return htl.svg`${box(FX.fr, cy - 20, a)}${box(FX.fr, cy + 28, b)}
+      ${line(`M${fe} ${cy} H${j} V${cy + 48} H${fe} M${j} ${cy + 24} H${FX.qf}`)}
+      ${box(FX.qf, cy - 44, bye)}${slotBox(FX.qf, cy + 4, `${a}/${b} winner`)}
+      ${line(`M${qo} ${cy - 24} H${qj} V${cy + 24} H${qo} M${qj} ${cy} H${FX.sf - 16} V${sy} H${FX.sf}`)}`
+  }
+  const flatPair = (x, cy, t, out) => htl.svg`${slotBox(x, cy - 44, t)}${slotBox(x, cy + 4, t)}${out ? line(`M${x + BW} ${cy - 24} H${x + BW + 16} V${cy + 24} H${x + BW} M${x + BW + 16} ${cy} H${FX.f - 16} V${out} H${FX.f}`) : ""}`
+  const flatHeads = [[FX.fr, "FIRST ROUND"], [FX.qf, "QUARTERFINAL"], [FX.sf, "SEMIFINAL"], [FX.f, "FINAL"]]
+  const flat = htl.svg`<svg width=${FW} height=${FH} viewBox=${`0 0 ${FW} ${FH}`} role="img" aria-label="Projected 12-team bracket">
+    ${flatHeads.map(([x, t]) => htl.svg`<text x=${x + BW / 2} y="18" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink-3)">${t}</text>`)}
+    ${flatQuarter(cys[0], 1, 8, 9, m1 - 24)}${flatQuarter(cys[1], 4, 5, 12, m1 + 24)}
+    ${flatQuarter(cys[2], 2, 7, 10, m2 - 24)}${flatQuarter(cys[3], 3, 6, 11, m2 + 24)}
+    ${flatPair(FX.sf, m1, "QF winner", M - 24)}${flatPair(FX.sf, m2, "QF winner", M + 24)}
+    ${flatPair(FX.f, M, "SF winner", null)}</svg>`
+  const team = (k, bye = false) => { const d = field[k - 1]
+    return htl.html`<div class=${bye ? "qblock-row bye" : "qblock-row"}>
+      <span style="font-family:var(--mono);font-size:12.5px;color:var(--ink-3);width:18px;text-align:right">${k}</span>${logo(d.id, 22)}<strong style="flex:1;font-size:14.5px">${d.team}</strong>${bye ? htl.html`<span class="bye-tag">Bye</span>` : ""}<span class="note" style="font-weight:700;font-size:13.5px">${fmtPct(d.p_cfp)}</span></div>` }
+  const qPod = ([s, a, b]) => htl.html`<div class="qblock">${team(s, true)}<div class="qblock-sep">First round · winner faces #${s}</div>${team(a)}${team(b)}</div>`
+  const stack = htl.html`<div style="display:flex;flex-direction:column;gap:16px">
+    <div class="qblock-half">${eyebrow("Semifinal 1", "var(--navy)")}<div class="qblock-half-grid">${[[1, 8, 9], [4, 5, 12]].map(qPod)}</div></div>
+    <div class="qblock-half">${eyebrow("Semifinal 2", "var(--navy)")}<div class="qblock-half-grid">${[[2, 7, 10], [3, 6, 11]].map(qPod)}</div></div></div>`
+  return htl.html`<section>${secH("Projected bracket", htl.html`<span class="note">Percentages show playoff odds · top 4 receive first-round byes</span>`)}
+    <div class="bracket">${width >= 1100 ? svg : width >= 640 ? htl.html`<div style="overflow-x:auto">${flat}</div>` : stack}</div></section>`
 }
 ```
 
@@ -1597,7 +1713,7 @@ projOdds = {
       ...ts.map(d => htl.html`<tr class=${d.id === lastIn && postConf === "all" ? "last-in" : ""}><td>${teamCell(d, `${d.conf} · ${d.w}–${d.l}`, 26)}</td><td>${pbar(d.p_cfp, "var(--pow)", 100)}</td>
         <td class="n hide-xs">${fmtPct(d.p_bye)}</td><td class="hide-sm">${pbar(d.p_title, "var(--res)", 80)}</td><td class="n">${d.xw.toFixed(1)}</td><td class="n hide-xs">${fmtPct(d.p_bowl)}</td>
         <td class="n muted hide-sm">${d.rrk_now ?? "–"} → ${d.rrk}</td><td class="hide-sm">${strip(d)}</td></tr>`)] })
-  return htl.html`<div><div class="tbl-wrap tbl-box"><table class="t sticky-head"><thead><tr><th>Team</th><th>Playoff</th><th class="n hide-xs">Bye</th><th class="hide-sm">Conf. title</th><th class="n">Proj. W</th><th class="n hide-xs" title="Six wins and a .500 record">Bowl</th><th class="n hide-sm">Resume now → final</th><th class="hide-sm">Likely seed (<span class="shade-light">darker</span><span class="shade-dark">brighter</span> is likelier)</th></tr></thead>
+  return htl.html`<div><div class="tbl-wrap"><table class="t"><thead><tr><th>Team</th><th>Playoff</th><th class="n hide-xs">Bye</th><th class="hide-sm">Conf. title</th><th class="n">Proj. W</th><th class="n hide-xs" title="Six wins and a .500 record">Bowl</th><th class="n hide-sm">Resume now → final</th><th class="hide-sm">Likely seed (<span class="shade-light">darker</span><span class="shade-dark">brighter</span> is likelier)</th></tr></thead>
     <tbody>${body}</tbody></table></div></div>`
 }
 ```
