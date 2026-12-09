@@ -594,7 +594,7 @@ SORTS = [
   ...(fbs.some(d => d.sp_rrk != null) ? [{ key: "spres", label: "SP+ WAB", col: "sp_rrk" }] : [])
 ].filter(s => hasResume || !["resume", "sos", "spres"].includes(s.key))
 // Poll columns, only in weeks the poll covers: the committee from its first ranking, AP every week it votes
-pollCols = [{ key: "cfp", label: "CFP", name: "CFP" }, { key: "ap", label: "AP", name: "AP poll" }]
+pollCols = [{ key: "cfp", label: "CFP", name: "CFP rankings" }, { key: "ap", label: "AP", name: "AP poll" }]
   .filter(p => fbs.some(d => d[p.key] != null))
 ```
 
@@ -1372,11 +1372,14 @@ pollsHeadline = {
 ```{ojs}
 //| output: false
 pollsBody = {
-  const sys = [["cfp", "CFP committee", "Selects the playoff field"], ["ap", "AP poll", "Media voters"], ["coaches", "Coaches poll", "FBS head coaches"],
-    ["cbs", "CBS Sports 138", "One writer, every team"], ["colley", "Colley matrix", "Record and schedule only"],
-    ["prk", "Power rating", "Margin and efficiency"],
+  // Two kinds of ranking, each described one way. A poll is people voting: its subtitle says who votes.
+  // A calculation is a formula: its subtitle says what goes into it.
+  const polls = [["cfp", "CFP rankings", "Selection committee"], ["ap", "AP poll", "Media voters"],
+    ["coaches", "Coaches poll", "FBS head coaches"], ["cbs", "CBS Sports 138", "One writer, every team"]]
+  const calcs = [["colley", "Colley matrix", "Record and schedule only"], ["prk", "Power rating", "Margin and efficiency"],
     // SP+ is kept for each season's latest week only
     ...(fbs.some(d => d.sp_rk != null) ? [["sp_rk", "SP+", "Published power rating"], ["sp_rrk", "SP+ WAB", "WAB for SP+ rating"]] : [])]
+  const sys = [...polls, ...calcs]
   const sim = simLive ? new Map(simRows.map(d => [d.id, d])) : new Map()
   const confAbbr = { "American Athletic": "AAC", "Conference USA": "CUSA", "FBS Independents": "Ind.",
     "Mid-American": "MAC", "Mountain West": "MW", "Sun Belt": "SBC" }
