@@ -310,16 +310,17 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
 .rk-box { border-top: 2px solid var(--navy); border-bottom: 1px solid var(--navy); overflow-x: auto; }
 .rk { min-width: 920px; }
 /* Evenly distributed 12/13-column broadsheet table — zero 450px Team-to-W-L gulf:
-   1:# | 2:Δ | 3:Team | 4:W–L | 5:WAB | 6:Top12 | 7:Power | 8:AltRk | 9:Off# | 10:Def# | 11:SOS | 12:AP | [13:SP+] */
+   1:# | 2:Δ | 3:Team | 4:W–L | 5:WAB | 6:Top12 | 7:Power | 8:AltRk | 9:Off# | 10:Def# | 11:SOS | then --tail:
+   [CFP] | [AP] | [SP+], set inline for the polls the week has (--ntail columns; .wide from two) */
 .rk-row {
   --c1: 34px; --c2: 32px; --g: 12px;
   display: grid; align-items: center; padding: 0 6px; column-gap: var(--g);
-  grid-template-columns: var(--c1) var(--c2) minmax(175px, 1.38fr) minmax(56px, 0.88fr) minmax(72px, 1.02fr) minmax(62px, 0.92fr) minmax(72px, 1.02fr) minmax(56px, 0.85fr) minmax(50px, 0.78fr) minmax(50px, 0.78fr) minmax(56px, 0.85fr) minmax(48px, 0.76fr);
+  grid-template-columns: var(--c1) var(--c2) minmax(175px, 1.38fr) minmax(56px, 0.88fr) minmax(72px, 1.02fr) minmax(62px, 0.92fr) minmax(72px, 1.02fr) minmax(56px, 0.85fr) minmax(50px, 0.78fr) minmax(50px, 0.78fr) minmax(56px, 0.85fr) var(--tail, minmax(48px, 0.76fr));
 }
-.rk.sp { min-width: 960px; }
-.rk.sp .rk-row {
+.rk.wide { min-width: calc(860px + 50px * var(--ntail, 2)); }
+.rk.wide .rk-row {
   --c2: 30px; --g: 10px;
-  grid-template-columns: var(--c1) var(--c2) minmax(170px, 1.34fr) minmax(54px, 0.84fr) minmax(70px, 1fr) minmax(60px, 0.9fr) minmax(70px, 1fr) minmax(54px, 0.82fr) minmax(48px, 0.76fr) minmax(48px, 0.76fr) minmax(54px, 0.82fr) minmax(46px, 0.72fr) minmax(62px, 0.94fr);
+  grid-template-columns: var(--c1) var(--c2) minmax(170px, 1.34fr) minmax(54px, 0.84fr) minmax(70px, 1fr) minmax(60px, 0.9fr) minmax(70px, 1fr) minmax(54px, 0.82fr) minmax(48px, 0.76fr) minmax(48px, 0.76fr) minmax(54px, 0.82fr) var(--tail, minmax(46px, 0.72fr) minmax(62px, 0.94fr));
 }
 .rk-body .rk-row > .gsep, .rk-cols > .gsep { border-left: 1px solid var(--rule); padding-left: 12px; margin-left: 2px; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
 .rk-cols > .gsep { align-items: flex-end; }
@@ -358,7 +359,7 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
 .rc { min-width: 1060px; }
 .rc-row {
   --c1: 38px; --c3: 200px; --g: 10px; display: grid; align-items: center; padding: 0 6px; column-gap: var(--g);
-  grid-template-columns: var(--c1) minmax(165px, var(--c3)) minmax(0, 1fr) 54px 50px 38px 38px 36px;
+  grid-template-columns: var(--c1) minmax(165px, var(--c3)) minmax(0, 1fr) 54px 50px 38px 38px var(--rtail, 36px);
 }
 .rc-head {
   background: var(--paper); align-items: end; padding-top: 12px; padding-bottom: 8px;
@@ -642,9 +643,9 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
 
   /* Zero-overflow mobile Rankings table: 6 crisp columns, generous top header padding */
   .rk-box { overflow-x: visible; }
-  .rk, .rk.sp { min-width: 0; width: 100%; }
+  .rk, .rk.wide { min-width: 0; width: 100%; }
   .rk-groups { display: none; }
-  .rk-row, .rk.sp .rk-row {
+  .rk-row, .rk.wide .rk-row {
     --g: 6px; padding: 0 2px; column-gap: var(--g);
     grid-template-columns: 22px minmax(0, 1fr) 34px 48px 44px 46px;
   }
@@ -661,7 +662,7 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
   .rk-row .s3 .tc-s { font-size: 11px; }
   .rk-body .rk-row { min-height: 42px; }
   .rk-body .c { font-size: 13.5px; }
-  .rk-cols, .rk.sp .rk-cols { font-size: 11.5px; padding-top: 10px; padding-bottom: 8px; }
+  .rk-cols, .rk.wide .rk-cols { font-size: 11.5px; padding-top: 10px; padding-bottom: 8px; }
   .rk-num { font-size: 16.5px; line-height: 1; }
   .mv-xs { display: inline; font-family: var(--sans); margin-left: 5px; }
   .mv-xs .mv { font-size: 11px; }
@@ -779,7 +780,7 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
   .show-xs-inline { display: inline; }
   .rc { min-width: 820px; }
   .rc-row { --c1: 26px; --c3: 106px; --g: 6px; padding: 0 4px;
-    grid-template-columns: var(--c1) var(--c3) minmax(0, 1fr) 46px 42px 26px 26px 26px; }
+    grid-template-columns: var(--c1) var(--c3) minmax(0, 1fr) 46px 42px 26px 26px var(--rtail-m, 26px); }
   .rc-head { font-size: 11px; }
   .rc-body .c { font-size: 12.5px; }
 }
