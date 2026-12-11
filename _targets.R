@@ -215,10 +215,12 @@ list(
   # week's predictions for the games CFBD doesn't list yet (R/01_ingest_espn.R)
   tar_target_raw("espn_post", bquote(espn_postseason(.(as.symbol(paste0("data_", CURRENT_SEASON))))), cue = tar_cue("always")),
   tar_target_raw("espn_preds", bquote(espn_predictions(.(as.symbol(paste0("inputs_", CURRENT_SEASON))), espn_post, cfg = cfg))),
+  # Each played game's opening and closing spread with prices (ESPN's odds, 2023 on), for the Games tab
+  tar_target(book_spreads, espn_book_spreads(games_all)),
   tar_target(dashboard_data, build_dashboard_data(ratings, snapshots, dplyr::bind_rows(games_all, espn_post$games), teams_meta, backtest, cfg,
                                                   sp = sp_ratings, game_times = game_times,
                                                   predictions = calibrate_totals(dplyr::bind_rows(snapshots$predictions, espn_preds), games_all),
-                                                  cfp = cfp_odds)),
+                                                  cfp = cfp_odds, book = book_spreads)),
 
   # The stylesheet, logos and headline overrides are tracked too, so editing only them re-renders the dashboard
   tar_quarto(dashboard, path = "docs/dashboard.qmd", quiet = TRUE,

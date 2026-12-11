@@ -539,7 +539,8 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
 .poll-row .nm .tc-n { display: inline; height: auto; line-height: 1.15; }
 .poll-row .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
 .poll-row .r { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
-.poll-row .r.far { color: var(--res-t); font-weight: 700; }
+.poll-row .r.under { color: var(--up); font-weight: 700; }
+.poll-row .r.over { color: var(--down); font-weight: 700; }
 .empty { margin-top: 8px; padding: 24px 16px; border: 1px dashed var(--field); border-radius: 4px; text-align: center; color: var(--ink-2); font-size: 14.5px; }
 
 /* ---- footer ------------------------------------------------------------------------ */
@@ -685,7 +686,7 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
   .cols.games-kpi .kv { gap: 2px; }
   .cols.games-kpi .kv .k { font-size: 10px; }
   .cols.games-kpi .kv .v { font-size: 19px; line-height: 1.1; display: block; }
-  .cols.games-kpi .kv .v > span { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+  .cols.games-kpi .kv .v > span { display: flex; align-items: baseline; gap: 4px; }
   .cols.games-kpi .kv .v small { font-size: 11px; line-height: 1.25; }
   .cols.games-kpi .kv .s { font-size: 11px; margin-top: 1px; }
   .cols.games-kpi .kv .s .s-desk { display: none; }
@@ -783,4 +784,24 @@ figure.plot, .plot-d6a7b5 { margin: 0; }
     grid-template-columns: var(--c1) var(--c3) minmax(0, 1fr) 46px 42px 26px 26px var(--rtail-m, 26px); }
   .rc-head { font-size: 11px; }
   .rc-body .c { font-size: 12.5px; }
+}
+
+/* the scorecard's three cards size to their content on phones, so no line wraps a lone word */
+@media (max-width: 520px) {
+  .cols.games-kpi.cols-3 { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  .cols.games-kpi .kv .k { white-space: nowrap; }
+}
+@media (max-width: 380px) {
+  .cols.games-kpi > * { padding: 0 5px; }
+  .cols.games-kpi .kv .k { letter-spacing: 0; }
+}
+.vv-card .eb, .vv-card .note { text-wrap: balance; }
+@media (max-width: 340px) {
+  .cols.games-kpi .kv .v > span { gap: 3px; }
+  .cols.games-kpi .kv .v small, .cols.games-kpi .kv .s { font-size: 10px; }
+}
+.sent { display: block; }
+@media (max-width: 520px) {
+  .ph { display: block; }
+  .ph-sep { display: none; }
 }

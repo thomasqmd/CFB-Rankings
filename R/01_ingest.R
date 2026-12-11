@@ -319,6 +319,59 @@ espn_favourite <- function(game_id, raw_dir = "data/raw") {
   as.integer(names(tab)[which.max(tab)])
 }
 
+#' Each played game's opening and closing spread with both sides' prices, from one book in ESPN's
+#' odds (DraftKings, else ESPN BET, else another): the Games tab's Model vs. Vegas card. ESPN carries
+#' these prices from 2023 on. Odds are cached in <raw_dir>/espn_odds/<game_id>.json; a file saved on
+#' or before game day may hold a pre-game line in place of the close, so it is fetched again. Prices
+#' are American odds ("EVEN" = +100). An opening spread that is the mirror image of the close (ESPN
+#' quoting a neutral-site game from the wrong side) is dropped.
+#' @return season, game_id, spread_open, spread_close (home perspective, negative = home favoured),
+#'   home_price_open, away_price_open, home_price_close, away_price_close
+espn_book_spreads <- function(games_all, first = 2023L, raw_dir = "data/raw") {
+  g <- games_all[games_all$season >= first & !is.na(games_all$home_points), c("season", "game_id", "start_date")]
+  dir.create(file.path(raw_dir, "espn_odds"), recursive = TRUE, showWarnings = FALSE)
+  f <- file.path(raw_dir, "espn_odds", sprintf("%s.json", g$game_id))
+  need <- !file.exists(f) | as.Date(file.mtime(f)) <= as.Date(substr(g$start_date, 1, 10))
+  for (i in which(need)) {
+    resp <- tryCatch(httr2::request(sprintf(ESPN_ODDS, g$game_id[i], g$game_id[i])) |> httr2::req_timeout(30) |>
+                       httr2::req_throttle(rate = 3) |> httr2::req_retry(max_tries = 3) |>
+                       httr2::req_error(is_error = \(r) FALSE) |> httr2::req_perform(), error = \(e) NULL)
+    if (!is.null(resp) && httr2::resp_status(resp) == 200L) writeLines(httr2::resp_body_string(resp), f[i])
+  }
+  amer <- function(v) {
+    v <- toupper(as.character(v %||% NA_character_))
+    if (v %in% c("EVEN", "EV")) 100 else if (v %in% c("PK", "PICK")) 0 else suppressWarnings(as.numeric(v))
+  }
+  rows <- lapply(which(file.exists(f)), function(i) {
+    it <- tryCatch(jsonlite::read_json(f[i])$items, error = \(e) NULL)
+    it <- Filter(\(p) !grepl("live odds", p$provider$name %||% "live odds", ignore.case = TRUE), it %||% list())
+    if (!length(it)) return(NULL)
+    side <- \(o, k) if (k == "open") o$open else o$close %||% o$current
+    col <- \(get) vapply(it, \(p) amer(get(p)), 0)
+    data.frame(season = g$season[i], game_id = g$game_id[i],
+               book = vapply(it, \(p) p$provider$name, ""),
+               spread_open = col(\(p) side(p$homeTeamOdds, "open")$pointSpread$american),
+               spread_close = col(\(p) side(p$homeTeamOdds, "close")$pointSpread$american),
+               home_price_open = col(\(p) side(p$homeTeamOdds, "open")$spread$american),
+               away_price_open = col(\(p) side(p$awayTeamOdds, "open")$spread$american),
+               home_price_close = col(\(p) side(p$homeTeamOdds, "close")$spread$american),
+               away_price_close = col(\(p) side(p$awayTeamOdds, "close")$spread$american))
+  })
+  w <- do.call(rbind, rows)
+  if (is.null(w)) return(NULL)
+  w$book[w$book == "Draft Kings"] <- "DraftKings"
+  ok <- \(p) !is.na(p) & abs(p) >= 100
+  w <- w[!is.na(w$spread_open) & !is.na(w$spread_close) & ok(w$home_price_open) & ok(w$away_price_open) &
+           ok(w$home_price_close) & ok(w$away_price_close), ]
+  w <- w[order(match(w$book, c("DraftKings", "ESPN BET"), nomatch = 3L), w$book), ]
+  w <- w[!duplicated(w$game_id), ]
+  mirrored <- sign(w$spread_open) != sign(w$spread_close) & abs(w$spread_open) >= 2 & abs(w$spread_close) >= 2 &
+    abs(w$spread_open + w$spread_close) <= 2
+  w <- w[!mirrored, setdiff(names(w), "book")]
+  rownames(w) <- NULL
+  w
+}
+
 LINES_VERSION <- 2L   # 2: books quoting opposite sides resolved (parse_lines())
 
 #' Re-read every season's lines from the cached CFBD files when their parsing changes (no API

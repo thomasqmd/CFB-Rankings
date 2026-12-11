@@ -48,7 +48,7 @@ clean_color <- function(x) ifelse(is.na(x) | !grepl("^#[0-9A-Fa-f]{6}$", x), NA_
 #' @param game_times kickoff-time-TBD flags (read_game_times()); dates and times are US Central
 #' @return list of data frames, each small enough to inline in a static HTML page
 build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, backtest, cfg, sp = NULL,
-                                 game_times = NULL, predictions = snapshots$predictions, cfp = NULL) {
+                                 game_times = NULL, predictions = snapshots$predictions, cfp = NULL, book = NULL) {
   params <- snapshots$params
 
   last_week <- params |> dplyr::group_by(season) |> dplyr::summarise(last = max(week), .groups = "drop")
@@ -143,6 +143,9 @@ build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, back
     dplyr::left_join(pre, by = c("season", "game_id")) |>
     dplyr::left_join(future, by = c("season", "game_id")) |>
     dplyr::left_join(line_wp, by = c("season", "game_id")) |>
+    dplyr::left_join(if (is.null(book)) data.frame(season = integer(), game_id = character(), spread_open = numeric(),
+                       spread_close = numeric(), home_price_open = numeric(), away_price_open = numeric(),
+                       home_price_close = numeric(), away_price_close = numeric()) else book, by = c("season", "game_id")) |>
     dplyr::mutate(eff_margin = ifelse(!is.na(home_ppa) & !is.na(away_ppa),
                                       home_ppa * home_plays - away_ppa * away_plays, NA_real_))
   side <- function(df, home) {
@@ -165,7 +168,11 @@ build_dashboard_data <- function(ratings, snapshots, games_all, teams_meta, back
       ou = over_under,
       eff = round(sgn * eff_margin, 1),
       line = round(-sgn * spread, 1),
-      line_wp = round(if (home) line_wp else 1 - line_wp, 3)
+      line_wp = round(if (home) line_wp else 1 - line_wp, 3),
+      # one book's opening and closing line from this side (as `line`), and this side's and the other side's prices
+      line_open = round(-sgn * spread_open, 1), line_close = round(-sgn * spread_close, 1),
+      po_self = if (home) home_price_open else away_price_open, po_opp = if (home) away_price_open else home_price_open,
+      pc_self = if (home) home_price_close else away_price_close, pc_opp = if (home) away_price_close else home_price_close
     )
   }
   game_rows <- dplyr::bind_rows(side(g, TRUE), side(g, FALSE)) |>
