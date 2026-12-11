@@ -1543,7 +1543,7 @@ confBody = {
     <section>${secH(`Who wins the ${raceConf}`, htl.html`<span class="key"><span><span class="sw" style="background:var(--navy)"></span>Wins the title game</span><span><span class="sw" style="background:var(--sky)"></span>Reaches it, loses</span></span>`)}
       <div class="race-row race-head"><span></span><span></span><span class="r">Reaches</span><span class="r">Wins</span></div>
       ${live.map(bar)}${out.length ? htl.html`<p class="note">${listAnd(out.map(r => r.team))}: under 1% to reach the title game.</p>` : ""}
-      <p class="note">${rows.some(r => r.div) ? "The two division winners" : "The top two by conference win %"} meet for the title. Ties use head-to-head, then common opponents, then the model's rating, so close races are approximate.</p></section>
+      <p class="note">${rows.some(r => r.div) ? "The two division winners" : "The top two by conference win\u00a0%"} meet for the title. Ties use head-to-head, then common opponents, then the model's rating, so close races are approximate.</p></section>
     ${d ? htl.html`<section>${secH(`What each ${d.team} game is worth`, d.left > 0 ? htl.html`<span class="note">If ${d.team} win out (${fmtPct(d.p_winout)}): title game ${fmtPct(d.ccg_winout)}, champion ${fmtPct(d.title_winout)}, CFP ${fmtPct(d.cfp_winout)}</span>` : "")}
       ${paths.length ? htl.html`<div class="stakes">${paths.map(stake)}</div>` : htl.html`<p class="note">No regular-season games left.</p>`}</section>
     <section>${secH(`${d.team} fans should root for`, htl.html`<span class="note">Other ${raceConf} games that move ${d.team}'s title-game odds most</span>`)}
@@ -1609,7 +1609,7 @@ confFinal = {
           <td class="n muted hide-sm">${i.off_rk ?? "–"}</td>
           <td class="n muted hide-sm">${i.def_rk ?? "–"}</td>
           ${hasSp ? htl.html`<td class="n gsep muted hide-sm">${i.sp == null ? "–" : fmtSigned(i.sp)}</td>` : ""}</tr>` })}</tbody></table></div>
-      <p class="note">Champion and title-game runner-up first, then by conference win %.</p></section>
+      <p class="note">Champion and title-game runner-up first, then by conference win&nbsp;%.</p></section>
   </div>`
 }
 ```
@@ -1828,7 +1828,7 @@ postTiles = {
   const upcoming = postGames.filter(g => g.result == null && g.bowl?.startsWith("CFP") && gwp(g) != null)
   const close = d3.least(upcoming, g => Math.abs(gwp(g) - 0.5))
   const bits = [
-    close ? `Closest first-round game: ${close.opp} vs. ${close.team} (${fmtPct(1 - gwp(close))}–${fmtPct(gwp(close))})` : null,
+    close ? htl.html`Closest first-round game: <span style="white-space:nowrap">${close.opp} vs. ${close.team} (${fmtPct(1 - gwp(close))}–${fmtPct(gwp(close))})</span>` : null,
     ...(r.n ? [`Postseason model record: ${r.su}–${r.suN - r.su} winners, ${recLine(r)} ATS`] : [`${cfpRows.length}-team field`, `20,000 simulations from ${oddsFrom}`])
   ].filter(Boolean)
   return htl.html`<p class="lead-p" style="margin-top:-12px;max-width:none">${bits.map((b, i) => htl.html`${i ? htl.html`<span class="ph-sep"> · </span>` : ""}<span class="ph">${b}${i === bits.length - 1 ? "." : ""}</span>`)}</p>`
