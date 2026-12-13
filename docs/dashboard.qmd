@@ -1758,6 +1758,9 @@ postGames = d3.groups(G.filter(d => d.s === season && d.bowl != null), d => d.ga
 // the bracket, the odds table, the game cards and the headline all show one number per game
 r1wp = new Map(postGames.filter(g => g.result == null && /^CFP First Round/i.test(g.bowl ?? "") && gwp(g) != null)
   .flatMap(g => [[g.id, gwp(g)], [g.opp_id, 1 - gwp(g)]]))
+// The same for every unplayed playoff game whose two teams are set (a team has at most one)
+cfpwp = new Map(postGames.filter(g => g.result == null && /^CFP/.test(g.bowl ?? "") && gwp(g) != null)
+  .flatMap(g => [[g.id, gwp(g)], [g.opp_id, 1 - gwp(g)]]))
 // Model's pick against the closing line, and how the game came out for it (team perspective)
 atsOf = g => {
   const m = gm(g), L = g.line
@@ -1851,12 +1854,15 @@ postBracket = {
   // reads seed, logo, team, figure from left to right on both halves; only the connectors mirror.
   const W = 1216, H = 376, BW = 196, SW = 128, BH = 38, X = { fr: 0, qf: 206, sf: 412 }, CW = 56
   const short = (d, w) => d.team.length > (w < BW ? 7 : 12) ? (TEAMS.get(d.id)?.abbr ?? d.team) : d.team
-  // The figure in a team's box: final score if played; else first-round win % in round 1, BYE for unplayed bye slots
+  // The figure in a team's box: the score once played; else the game's win %; BYE for a bye seed
+  // whose opponent isn't known yet; blank for a team waiting on its next opponent
   const fig = (seed, slot) => { const sl = cfpSlots[slot - 1], d = bySeed.get(seed)
     if (sl.g) { const a = d.id === sl.g.id; return String(a ? sl.g.pts : sl.g.opp_pts) }
-    return sl.round === 1 ? fmtPct(r1wp.get(d.id) ?? d.p_qf) : "BYE" }
+    if (sl.round === 1) return fmtPct(r1wp.get(d.id) ?? d.p_qf)
+    if (sl.a != null && sl.b != null && cfpwp.has(d.id)) return fmtPct(cfpwp.get(d.id))
+    return sl.round === 2 && seed <= 4 && (sl.a == null || sl.b == null) ? "BYE" : "" }
   const lost = (seed, slot) => { const sl = cfpSlots[slot - 1]; return sl.winner != null && sl.winner !== seed }
-  const box = (x, y, k, slot, w = BW) => { const d = bySeed.get(k), out = lost(k, slot), sl = cfpSlots[slot - 1], played = sl.g, isBye = !played && sl.round > 1
+  const box = (x, y, k, slot, w = BW) => { const d = bySeed.get(k), out = lost(k, slot), sl = cfpSlots[slot - 1], played = sl.g, isBye = fig(k, slot) === "BYE"
     return htl.svg`<g opacity=${out ? 0.45 : 1}><title>${`${k}. ${d.team}: ${fmtPct(d.p_champ)} to win the title`}</title><rect x=${x} y=${y} width=${w} height=${BH} rx="5" fill="var(--card)" stroke="var(--rule-2)"/>
       <text x=${x + 14} y=${y + 23.5} text-anchor="middle" font-family="var(--mono)" font-size="12.5" fill="var(--ink-3)">${k}</text>${logoSvg(d.id, x + 26, y + 9, 20)}
       <text x=${x + 51} y=${y + 23.5} font-size="13.5" font-weight="700" fill="var(--ink)">${short(d, w)}</text>
@@ -1921,10 +1927,12 @@ postBracket = {
     ${flatQuarter(cys[2], 2, 7, 10, 3, 7, m2 - 24)}${flatQuarter(cys[3], 3, 6, 11, 4, 8, m2 + 24)}
     ${flatPair(FX.sf, m1, cfpSlots[4].winner, cfpSlots[5].winner, 9, "QF winner", M - 24)}${flatPair(FX.sf, m2, cfpSlots[6].winner, cfpSlots[7].winner, 10, "QF winner", M + 24)}
     ${flatPair(FX.f, M, cfpSlots[8].winner, cfpSlots[9].winner, 11, "SF winner", null)}</svg>`
-  const team = (k, slot, bye = false) => { const d = bySeed.get(k), sl = cfpSlots[slot - 1], isBye = !sl.g && sl.round > 1
+  const team = (k, slot, bye = false) => { const d = bySeed.get(k), sl = cfpSlots[slot - 1], isBye = bye
     return htl.html`<div class=${bye ? "qblock-row bye" : "qblock-row"} style=${{ opacity: lost(k, slot) ? 0.5 : 1 }}>
     <span style="font-family:var(--mono);font-size:12.5px;color:var(--ink-3);width:18px;text-align:right">${k}</span>${logo(d.id, 22)}<strong style="flex:1;font-size:14.5px">${d.team}</strong>${isBye ? htl.html`<span class="bye-tag">Bye</span>` : htl.html`<span class=${sl.g ? "" : "note"} style="font-weight:700;font-size:13.5px">${fig(k, slot)}</span>`}</div>` }
-  const qPod = ([s, a, b, fr, qf]) => htl.html`<div class="qblock">${team(s, qf, true)}<div class="qblock-sep">First round · Winner faces #${s}</div>${team(a, fr)}${team(b, fr)}</div>`
+  // Each quarter: the first round, then the quarterfinal (the bye seed against the first-round winner) once it is set
+  const qPod = ([s, a, b, fr, qf]) => { const w = cfpSlots[fr - 1].winner
+    return htl.html`<div class="qblock">${w == null ? team(s, qf, true) : ""}<div class="qblock-sep">First round · Winner faces #${s}</div>${team(a, fr)}${team(b, fr)}${w != null ? htl.html`<div class="qblock-sep">Quarterfinal</div>${team(s, qf)}${team(w, qf)}` : ""}</div>` }
   const stack = htl.html`<div style="display:flex;flex-direction:column;gap:16px">
     <div class="qblock-half">${eyebrow("Semifinal 1", "var(--navy)")}<div class="qblock-half-grid">${[[1, 8, 9, 1, 5], [4, 5, 12, 2, 6]].map(qPod)}</div></div>
     <div class="qblock-half">${eyebrow("Semifinal 2", "var(--navy)")}<div class="qblock-half-grid">${[[2, 7, 10, 3, 7], [3, 6, 11, 4, 8]].map(qPod)}</div></div></div>`
