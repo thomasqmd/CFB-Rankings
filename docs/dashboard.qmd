@@ -1754,6 +1754,10 @@ postMode = cfpSnap.length ? "bracket" : season === sim_meta.season && sim_meta.g
 postGames = d3.groups(G.filter(d => d.s === season && d.bowl != null), d => d.game_id)
   .map(([, sides]) => sides.find(d => d.venue === "H") ?? sides.sort((a, b) => a.id - b.id)[0])
   .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"))
+// Each team's chance to win its set, unplayed first-round game: the game's own win probability, so
+// the bracket, the odds table, the game cards and the headline all show one number per game
+r1wp = new Map(postGames.filter(g => g.result == null && /^CFP First Round/i.test(g.bowl ?? "") && gwp(g) != null)
+  .flatMap(g => [[g.id, gwp(g)], [g.opp_id, 1 - gwp(g)]]))
 // Model's pick against the closing line, and how the game came out for it (team perspective)
 atsOf = g => {
   const m = gm(g), L = g.line
@@ -1850,7 +1854,7 @@ postBracket = {
   // The figure in a team's box: final score if played; else first-round win % in round 1, BYE for unplayed bye slots
   const fig = (seed, slot) => { const sl = cfpSlots[slot - 1], d = bySeed.get(seed)
     if (sl.g) { const a = d.id === sl.g.id; return String(a ? sl.g.pts : sl.g.opp_pts) }
-    return sl.round === 1 ? fmtPct(d.p_qf) : "BYE" }
+    return sl.round === 1 ? fmtPct(r1wp.get(d.id) ?? d.p_qf) : "BYE" }
   const lost = (seed, slot) => { const sl = cfpSlots[slot - 1]; return sl.winner != null && sl.winner !== seed }
   const box = (x, y, k, slot, w = BW) => { const d = bySeed.get(k), out = lost(k, slot), sl = cfpSlots[slot - 1], played = sl.g, isBye = !played && sl.round > 1
     return htl.svg`<g opacity=${out ? 0.45 : 1}><title>${`${k}. ${d.team}: ${fmtPct(d.p_champ)} to win the title`}</title><rect x=${x} y=${y} width=${w} height=${BH} rx="5" fill="var(--card)" stroke="var(--rule-2)"/>
@@ -1958,7 +1962,7 @@ postOdds = {
       <td class="n hide-sm">${i?.rrk ?? "–"}</td>
       <td class="n hide-sm">${i?.prk ?? "–"}</td>
       ${hasSp ? htl.html`<td class="n muted hide-sm">${i?.sp_rk ?? "–"}</td>` : ""}
-      ${cell(d.p_qf, d.seed <= 4, true)}${cell(d.p_sf)}${cell(d.p_final)}
+      ${cell(r1wp.get(d.id) ?? d.p_qf, d.seed <= 4, true)}${cell(d.p_sf)}${cell(d.p_final)}
       <td class="n col-bar">${o ? htl.html`<span class="note">Out (${o})</span>` : champSeed === d.seed ? htl.html`<strong style="color:var(--up)">✓ Champ</strong>` : relBar(d.p_champ)}</td></tr>` })
   return htl.html`<div><div class="tbl-wrap"><table class="t compact-num post-odds-tbl"><thead><tr><th class="n">Seed</th><th>Team</th>
     <th class="n hide-sm">Res #</th><th class="n hide-sm">Pwr #</th>${hasSp ? htl.html`<th class="n hide-sm">SP+ #</th>` : ""}
@@ -1984,7 +1988,6 @@ postBowls = {
   if (!rows.length) return htl.html`<p class="note">No games match these filters.</p>`
   const order = ["CFP First Round", "December bowls", "New Year's bowls", "Semifinals", "Championship"]
   const groups = d3.groups(rows, postRound).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
-  const cfpById = new Map(cfpRows.map(d => [d.id, d]))
   const cfpSeeds = new Map(cfpRows.map(d => [d.id, d.seed]))
   const span = gs => { const a = dayFmt(gs[0].date), b = dayFmt(gs[gs.length - 1].date); return a === b ? a : `${a} – ${b}` }
   return htl.html`<div style="display:flex;flex-direction:column;gap:24px">${groups.map(([name, gs]) => {
@@ -1994,6 +1997,6 @@ postBowls = {
     const gridCls = "cards broadsheet-list"
     return htl.html`<section><div class="sec-h" style="margin-bottom:12px"><div>${statusEb}<h3 class="disp" style="margin:0">${name}</h3></div>
       <span class="note">${span(gs)} · ${gs.length} game${gs.length === 1 ? "" : "s"}</span></div>
-      <div class=${gridCls}>${gs.map(g => g.result != null ? finCard(g) : upCard(g, g.bowl === name, /^CFP First Round/i.test(g.bowl ?? "") ? cfpById.get(g.id)?.p_qf : null, isCfp ? cfpSeeds : null))}</div></section>` })}</div>`
+      <div class=${gridCls}>${gs.map(g => g.result != null ? finCard(g) : upCard(g, g.bowl === name, null, isCfp ? cfpSeeds : null))}</div></section>` })}</div>`
 }
 ```
