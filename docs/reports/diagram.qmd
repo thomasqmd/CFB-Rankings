@@ -1,0 +1,518 @@
+---
+title: "From box scores to CFB ratings"
+author: "Thomas Reinke"
+date: today
+format:
+  qmdthemes-personal-html:
+    toc: true
+    html-math-method:
+      method: mathjax
+      url: "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"
+execute:
+  echo: false
+filters:
+  - defn.lua
+  - nowidow.lua
+include-in-header:
+  text: |
+    <script>window.MathJax = { tex: { macros: { cpar: ["{\\color[RGB]{0,89,204}{#1}}", 1], clat: ["{\\color[RGB]{161,0,123}{#1}}", 1], cdat: ["{\\color[RGB]{0,131,111}{#1}}", 1], cobs: ["{\\color[RGB]{162,104,0}{#1}}", 1] } }, output: { font: "mathjax-stix2", scale: 1.05, linebreaks: { inline: false } } };</script>
+---
+
+```{=html}
+<style>
+/* no one-word last lines: even out titles and headers */
+.title, h1, h2, h3 { text-wrap: balance; }
+p, figcaption { text-wrap: pretty; }
+.quarto-title-meta-contents p { white-space: nowrap; }
+/* phones: wide equations and tables scroll inside the column */
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+.table-scroll { overflow-x: auto; } .table-scroll col { width: auto !important; } .table-scroll table { table-layout: auto; } .table-scroll code { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; } .table-scroll td:first-child { min-width: 9.5em; } .table-scroll .meaning { font-size: 0.85em; opacity: 0.8; }
+.diagram img { display: block; margin: 0 auto; width: 100%; }
+.statement { border-left: 3px solid #3a6ea5; padding: 0.1em 0 0.1em 0.9em; margin: 1.2em 0; }
+.statement-label { font-weight: 700; margin-right: 0.3em; }
+div.statement.defn { font-style: normal; text-decoration: none; color: inherit; }
+@media (max-width: 600px) { mjx-container[display="true"] { font-size: 90% !important; } .table-scroll table, .table-scroll td, .table-scroll th, .table-scroll code { font-size: 12px !important; } .table-scroll td, .table-scroll th { padding: 4px 5px !important; } }
+</style>
+```
+
+```{r}
+#| label: setup
+#| include: false
+library(targets)
+library(dplyr)
+
+cfg <- tar_read(cfg)
+stopifnot(cfg$margin_family == "scale_t")          # the equations below are for this family
+params <- tar_read(snapshots)$params
+live <- params |> filter(season == max(season)) |> filter(week == max(week))
+
+f <- function(x) formatC(x, digits = 3, format = "fg")
+# N(mean, sd^2) in LaTeX; plus = truncated at 0
+nn <- function(p, plus = FALSE) sprintf("\\mathcal{N}%s(%s,\\ %s^2)", if (plus) "^{+}" else "", f(p[1]), f(p[2]))
+pm <- function(v) if (is.null(live[[v]]) || is.na(live[[v]])) "–" else f(live[[v]])
+tab <- function(d) { cat("::: {.table-scroll}\n\n"); print(knitr::kable(d, format = "pipe", escape = FALSE)); cat("\n:::\n") }
+
+# TikZ -> SVG (latex + dvisvgm, glyphs as paths), cached by content in .tikz next to this page (git-ignored)
+TIKZ_PRE <- r"(\documentclass[dvisvgm,tikz,border=6pt]{standalone}
+\usepackage{amsmath}\usepackage{stix2}
+\usetikzlibrary{fit,arrows.meta,shapes.geometric,shapes.misc,backgrounds,calc}
+\hyphenpenalty=10000\exhyphenpenalty=10000
+\definecolor{navy}{HTML}{303E4E}\definecolor{blue}{HTML}{0059CC}\definecolor{fillg}{HTML}{E4E9EF}\definecolor{latc}{HTML}{A1007B}\definecolor{datc}{HTML}{00836F}\definecolor{obsc}{HTML}{A26800}
+\tikzset{every node/.style={text=navy}, line width=0.8pt,
+  lat/.style={circle,draw=navy,text=latc,minimum size=11.5mm,inner sep=0pt,font=\large},
+  obs/.style={lat,fill=fillg,text=obsc},
+  det/.style={lat,double=white,double distance=1.2pt},
+  dat/.style={rectangle,draw=navy,fill=fillg,text=datc,minimum size=9.5mm,inner sep=1pt,font=\large},
+  par/.style={circle,draw=blue,text=blue,minimum size=10mm,inner sep=0pt,font=\large},
+  plate/.style={draw=navy!60,rounded corners=4pt,inner sep=7pt},
+  plab/.style={font=\footnotesize,fill=white,inner sep=1.5pt,anchor=south east,xshift=-2.5pt,yshift=2.5pt},
+  plabn/.style={plab,anchor=north east,yshift=-5pt},
+  e/.style={-{Stealth[length=2.4mm]},draw=navy},
+  pe/.style={-{Stealth[length=2.4mm]},draw=blue},
+  src/.style={cylinder,shape border rotate=90,aspect=0.18,draw=navy,fill=fillg,minimum height=14mm,text width=24mm,align=center,font=\sffamily\small},
+  prep/.style={rectangle,draw=navy,text width=25mm,minimum height=11mm,align=center,font=\sffamily\small},
+  model/.style={chamfered rectangle,chamfered rectangle xsep=2mm,draw=blue,text=blue,text width=24mm,minimum height=11mm,align=center,font=\sffamily\small},
+  outp/.style={rounded rectangle,draw=navy,fill=fillg,text width=24mm,minimum height=11mm,align=center,font=\sffamily\small}}
+\begin{document}\begin{tikzpicture})"
+tikz_svg <- function(name, body) {
+  dir <- file.path(dirname(knitr::current_input(dir = TRUE)), ".tikz"); dir.create(dir, showWarnings = FALSE)
+  tex <- paste0(TIKZ_PRE, "\n", body, "\n\\end{tikzpicture}\\end{document}\n")
+  out <- file.path(dir, paste0(name, "_", substr(rlang::hash(tex), 1, 10), ".svg"))
+  if (!file.exists(out)) {
+    f <- file.path(dir, paste0(name, ".tex")); writeLines(tex, f)
+    owd <- setwd(dir); on.exit(setwd(owd))
+    system2("latex", c("-interaction=nonstopmode", "-halt-on-error", basename(f)), stdout = FALSE, timeout = 60)
+    err <- grep("^!", readLines(sub("tex$", "log", basename(f)), warn = FALSE), value = TRUE)
+    if (length(err)) stop("TikZ error in ", name, ": ", err[1])
+    system2("dvisvgm", c("--no-fonts", "--exact-bbox", "-o", basename(out), sub("tex$", "dvi", basename(f))), stdout = FALSE, stderr = FALSE)
+    if (!file.exists(out)) stop("TikZ failed for ", name, "; see ", sub("tex$", "log", f))
+  }
+  file.path(".tikz", basename(out))                # relative to this page
+}
+```
+
+
+
+This page sets out the CFB model, from the API calls made each week to the ratings on the dashboard.
+We call each week's fit a [snapshot]{.term}; it uses the games played through that week. Every
+prior below is read from the model's config, and every posterior value from the latest snapshot
+(`r live$season` `r live$week_label`, with `r live$n_games` games played), when the page renders.
+
+## Three sources, one fit a week
+
+Each week we pull games, box scores, betting lines, and preseason inputs from the College Football
+Data API (CFBD), the bowl and playoff schedule from ESPN, and CBS Sports' weekly ranking of all 138
+Football Bowl Subdivision (FBS) teams into one database. The box scores carry PPA, [predicted points added]{.term}, the
+change in expected points on each play, and we cut [garbage time]{.term}, play after the game is
+decided. We reduce each game to a margin, a total, and the difference and sum of the two offenses' PPA, and give each team a
+preseason prior. The margin's distribution is chosen once, by fitting each candidate on every
+complete season. A single fit of the model then returns [posterior draws]{.term}, joint samples of every
+rating and parameter, and every published number is an average over them.
+
+::: {#fig-pipeline .diagram}
+
+```{r}
+#| label: pipeline-svg
+#| results: asis
+svg <- tikz_svg("pipeline", r"(
+\node[src] (cfbd) at (-3.15,0) {CFBD\\games, PPA, lines, talent, returning};
+\node[src] (espn) at (0,0) {ESPN\\bowls, playoff, seeds};
+\node[src] (cbs) at (3.15,0) {CBS 138\\weekly ranking};
+\node[src,text width=18mm] (duck) at (0,-2.6) {Database};
+\node[prep] (sig) at (-3.15,-4.8) {Margin, total, PPA; garbage time cut};
+\node[model] (fam) at (0,-4.8) {Margin distribution, picked once};
+\node[prep] (pre) at (3.15,-4.8) {Preseason priors};
+\node[model,text width=22mm] (stan) at (0,-7.2) {Power model};
+\node[outp,text width=26mm] (rat) at (0,-9.2) {Ratings and total tendencies};
+\node[outp] (pred) at (-2.4,-11.2) {Spreads, win prob., scores};
+\node[outp] (wab) at (2.4,-11.2) {WAB, playoff odds};
+\foreach \s in {cfbd,espn,cbs} \draw[e] (\s) -- (duck);
+\draw[e] (duck) -- (sig); \draw[e] (duck) -- (fam); \draw[e] (duck) -- (pre);
+\draw[e] (sig) -- (stan); \draw[e] (fam) -- (stan); \draw[e] (pre) -- (stan);
+\draw[e] (stan) -- (rat); \draw[e] (rat) -- (pred); \draw[e] (rat) -- (wab);
+)")
+cat(sprintf("![](%s){style=\"max-width: 560px\"}\n", svg))
+```
+
+Cylinders are data, rectangles are steps, blue boxes are models, and rounded boxes are outputs.
+
+:::
+
+WAB, [wins above bubble]{.term}, counts a team's wins against those the last team into a
+`r cfg$benchmark_rank`-team playoff would expect on the same schedule.
+
+## Ratings start at a prior and walk
+
+We color symbols by kind: [parameters]{style="color:#0059CC"}, [latent variables]{style="color:#A1007B"}, [covariates]{style="color:#00836F"}, and [observed outcomes]{style="color:#A26800"}. Black symbols are indices, standard normal variates, and placeholders such as $m$ and $s$.
+
+::: {.defn label="Tiers, teams, and states."}
+Let $i = 1, \dots, N$ index the teams and $c = 1, \dots, C$ the conferences, and suppose each
+conference lies in a tier $\ell = 1, 2, 3$: FBS, the Football Championship Subdivision (FCS),
+and non-Division I. We write $c(i)$ for team $i$'s conference, $\ell(c)$ for a conference's tier, and
+$\ell(i) = \ell(c(i))$ for a team's. Each team has a preseason state $k = 0$ and
+one state $k = 1, \dots, K_i$ for each week in which it plays, and we write $\clat{r_{i,k}}$ for its
+[rating]{.term} in state $k$, its strength in points against an average FBS team on a neutral field.
+:::
+
+Consider first the preseason. Suppose each team starts at its conference's mean plus last season's
+rating, adjusted for returning production and talent, and write $\mathcal{N}(m, s^2)$ for the normal
+distribution with mean $m$ and standard deviation $s$.
+
+::: {.defn label="Preseason state."}
+$$
+\begin{aligned}
+\clat{\mu_c} &\sim \mathcal{N}(\cpar{o_{\ell(c)}},\ \cpar{\sigma_{\mathrm{conf}}^2}) \\
+\clat{\rho_i} &= \cpar{\beta_{\mathrm{prev}}} + \cpar{\beta_{\mathrm{ret}}}\, \cdat{\mathit{ret}_i} \\
+\clat{r_{i,0}} &= \clat{\mu_{c(i)}} + \clat{\rho_i}\, \cdat{d_i} + \cpar{c_{\mathrm{ret}}}\, \cdat{\mathit{ret}_i} \\
+  &\quad + \cpar{\beta_{\mathrm{tal}}}\, \cdat{\mathit{tal}_i} + \cpar{\beta_{\mathrm{prev2}}}\, \cdat{d^{(2)}_i} \\
+  &\quad + \sqrt{\cpar{\sigma_{\mathrm{team},\ell(i)}^2} + \clat{\rho_i^2} \cdat{s_i^2}}\; z_i \\
+z_i &\sim \mathcal{N}(0, 1)
+\end{aligned}
+$$
+where $\cpar{o_\ell}$ is tier $\ell$'s offset from FBS ($\cpar{o_1} = 0$), $\clat{\mu_c}$ conference $c$'s mean, and
+$\cpar{\sigma_{\mathrm{conf}}}$ the standard deviation of conference means within a tier. $\cdat{d_i}$ is team $i$'s final rating last
+season against its tier's mean, $\cdat{s_i}$ that rating's posterior standard deviation, $\cdat{d^{(2)}_i}$ the
+same two seasons back, $\cdat{\mathit{ret}_i}$ the proportion of last season's PPA that returns, and
+$\cdat{\mathit{tal}_i}$ the 247Sports talent composite; the last two are standardized within FBS and 0
+outside it. $\clat{\rho_i}$ is the team's coefficient on last season's rating, $\cpar{\beta_{\mathrm{prev}}}$ plus
+$\cpar{\beta_{\mathrm{ret}}}$ per unit of returning production. $\cpar{c_{\mathrm{ret}}}$, $\cpar{\beta_{\mathrm{tal}}}$, and
+$\cpar{\beta_{\mathrm{prev2}}}$ are the other coefficients, and $\cpar{\sigma_{\mathrm{team},\ell}}$ is the standard deviation of
+tier-$\ell$ team ratings within a conference. $z_i$ is a standard normal variate.
+:::
+
+Between states, we let a rating follow a Gaussian random walk whose variance grows linearly with the
+time since the last state.
+
+::: {.defn label="Weekly random walk."}
+$$
+\begin{aligned}
+\clat{r_{i,k}} &= \clat{r_{i,k-1}} + \cpar{\tau_r} \sqrt{\cdat{\Delta_{i,k}}}\; \varepsilon_{i,k} \\
+\varepsilon_{i,k} &\sim \mathcal{N}(0, 1)
+\end{aligned}
+$$
+where $\cdat{\Delta_{i,k}}$ is the number of weeks between states $k - 1$ and $k$, $\cpar{\tau_r}$ is the standard
+deviation of the change over one week, and $\varepsilon_{i,k}$ is the standardized innovation.
+:::
+
+We publish team $i$'s rating $\clat{r_i}$ as the last state plus the random-walk change since, $\clat{r_i} = \clat{r_{i,K_i}} + \cpar{\tau_r}\sqrt{\cdat{\Delta_i}}\,\xi_i$,
+where $\xi_i \sim \mathcal{N}(0, 1)$ and $\cdat{\Delta_i}$ is the number of weeks from state $K_i$ to the
+snapshot.
+
+## Games link weekly team ratings
+
+::: {.defn label="Games."}
+Let $g = 1, \dots, G$ index the games, with home team $h(g)$ and away team $a(g)$, and write
+$\clat{r_{h,g}}$ and $\clat{r_{a,g}}$ for their ratings in game $g$'s week. Let $\cdat{v_g}$ be $1$ for a true home game
+and $0$ at a neutral site. The game's expected margin is then
+$$
+\clat{\mu_g} = \clat{r_{h,g}} - \clat{r_{a,g}} + \cpar{\eta}\, \cdat{v_g},
+$$
+where $\cpar{\eta}$ is the home-field advantage.
+:::
+
+Now consider the likelihood. We observe each game twice: as a PPA margin $\cobs{e_g}$ and as the margin
+$\cobs{y_g}$.
+
+::: {.defn label="Likelihood."}
+$$
+\begin{aligned}
+\cobs{e_g} &\sim \mathcal{N}(\cpar{\lambda} \clat{\mu_g},\ \cpar{\sigma_e^2}) \\
+\cobs{y_g} \mid \cobs{e_g} &\sim t_{\cpar{\nu}}\!\left(\clat{m_g},\ \sqrt{\cpar{\sigma_m^2} + \cpar{\gamma^2} \clat{\mu_g^2}}\right) \\
+\clat{m_g} &= \clat{\mu_g} + \cpar{\kappa}\,(\cobs{e_g} - \cpar{\lambda} \clat{\mu_g})
+\end{aligned}
+$$
+where $\cobs{e_g}$ is the home offense's total PPA minus the away offense's, $\cobs{y_g}$ the regulation margin
+(overtime counts as a tie), and $t_\nu(m, s)$ the Student-t with $\cpar{\nu}$ degrees of freedom,
+location $m$, and scale $s$. $\cpar{\lambda}$ is the slope of $\cobs{e_g}$ on $\clat{\mu_g}$, $\cpar{\sigma_e}$ its residual standard
+deviation, $\cobs{e_g} - \cpar{\lambda}\clat{\mu_g}$ the [PPA residual]{.term}, $\cpar{\kappa}$ the coefficient on that residual,
+$\clat{m_g}$ the conditional location of the margin given $\cobs{e_g}$, $\cpar{\sigma_m}$ the margin's scale in
+an even game, and $\cpar{\gamma}$ how fast that scale grows with $|\clat{\mu_g}|$.
+:::
+
+Conditioning the margin on the PPA residual keeps one game from counting as two independent pieces
+of evidence, and the scale grows because a mismatch's final margin is more variable than a close game's.
+Suppose instead that a game has no usable PPA, because either offense ran fewer than
+`r cfg$min_plays` plays; then we use the margin's marginal distribution, the same t with $\cpar{\sigma_m^2}$ widened
+to $\cpar{\sigma_m^2} + \cpar{\kappa^2}\cpar{\sigma_e^2}$.
+
+::: {#fig-dag .diagram}
+
+```{r}
+#| label: dag-svg
+#| results: asis
+svg <- tikz_svg("dag", r"(
+\node[par] (ol) at (0,17.3) {$o_\ell$};
+\node[par] (sl) at (3.2,17.3) {$\sigma_{\mathrm{team},\ell}$};
+\node[plate,fit={(ol)(sl)(3.9,16.4)}] (pl) {};
+\node[par] (sc) at (-2.4,15.0) {$\sigma_{\mathrm{conf}}$};
+\node[lat] (mc) at (0,15.0) {$\mu_c$};
+\node[plate,fit={(mc)(2.0,14.1)}] (pc) {};
+\node[dat] (d) at (-2.4,12.8) {$d_i$};
+\node[dat] (s) at (-2.4,11.8) {$s_i$};
+\node[dat] (ret) at (-2.4,10.8) {$\mathit{ret}_i$};
+\node[dat] (tal) at (-2.4,9.8) {$\mathit{tal}_i$};
+\node[dat] (d2) at (-2.4,8.8) {$d^{(2)}_i$};
+\node[lat] (r0) at (0,10.8) {$r_{i,0}$};
+\node[lat] (rik) at (0,6.9) {$r_{i,k}$};
+\node[dat] (dl) at (-2.4,6.9) {$\Delta_{i,k}$};
+\node[plate,fit={(rik)(dl)(2.0,5.9)}] (pk) {};
+\node[plate,fit={(d)(d2)(r0)(pk)(2.35,5.25)}] (pi) {};
+\node[par] (bp) at (3.2,12.8) {$\beta_{\mathrm{prev}}$};
+\node[par] (bret) at (3.2,11.8) {$\beta_{\mathrm{ret}}$};
+\node[par] (cret) at (3.2,10.8) {$c_{\mathrm{ret}}$};
+\node[par] (btal) at (3.2,9.8) {$\beta_{\mathrm{tal}}$};
+\node[par] (bp2) at (3.2,8.8) {$\beta_{\mathrm{prev2}}$};
+\node[par] (tau) at (3.2,6.9) {$\tau_r$};
+\node[dat] (v) at (-2.4,3.8) {$v_g$};
+\node[det] (mu) at (0,3.8) {$\mu_g$};
+\node[par] (eta) at (3.2,3.8) {$\eta$};
+\node[obs] (eg) at (-1.1,1.7) {$e_g$};
+\node[obs] (yg) at (1.1,1.7) {$y_g$};
+\node[plate,fit={(v)(mu)(eg)(yg)(2.1,0.75)}] (pg) {};
+\node[par] (lam) at (-2.4,-1.0) {$\lambda$};
+\node[par] (se) at (-1.2,-1.0) {$\sigma_e$};
+\node[par] (kap) at (0,-1.0) {$\kappa$};
+\node[par] (sm) at (1.2,-1.0) {$\sigma_m$};
+\node[par] (nu) at (2.4,-1.0) {$\nu$};
+\node[par] (gam) at (3.6,-1.0) {$\gamma$};
+\draw[pe] (ol) -- (mc); \draw[pe] (sc) -- (mc); \draw[pe] (sl) .. controls (2.8,13.2) and (1.4,12.2) .. (r0);
+\draw[e] (mc) -- (r0);
+\foreach \x in {d,s,ret,tal,d2} \draw[e] (\x) -- (r0);
+\foreach \x in {bp,bret,cret,btal,bp2} \draw[pe] (\x) -- (r0);
+\draw[e] (r0) -- (rik); \draw[e] (dl) -- (rik); \draw[pe] (tau) -- (rik);
+\draw[e] (rik.60) to[out=60,in=15,looseness=7] node[above right,font=\scriptsize,inner sep=1pt] {$k{-}1\to k$} (rik.15);
+\draw[e] (rik) -- node[left,font=\scriptsize,pos=0.55] {$h(g),\,a(g)$} (mu);
+\draw[e] (v) -- (mu); \draw[pe] (eta) -- (mu);
+\draw[e] (mu) -- (eg); \draw[e] (mu) -- (yg); \draw[e] (eg) -- (yg);
+\draw[pe] (lam) -- (eg); \draw[pe] (lam) -- (yg); \draw[pe] (se) -- (eg);
+\foreach \x in {kap,sm,nu,gam} \draw[pe] (\x) -- (yg);
+\node[plabn] at (pl.north east) {$\ell=1,2,3$};
+\node[plab] at (pc.south east) {$c=1,\dots,C$};
+\node[plab] at (pk.south east) {$k=1,\dots,K_i$};
+\node[plab] at (pi.south east) {$i=1,\dots,N$};
+\node[plabn] at (pg.north east) {$g=1,\dots,G$};
+)")
+cat(sprintf("![](%s){style=\"max-width: 520px\"}\n", svg))
+```
+
+Shaded nodes are observed, squares are covariates, blue circles are parameters, and the double
+circle is computed.
+
+:::
+
+## Totals mirror the margin model
+
+Consider now the totals. Suppose each team also has a [total tendency]{.term} $\clat{t_{i,k}}$, the points
+its games add to an average FBS game's total, with the same tier, conference, last-season, and
+random-walk structure. Offense and defense then follow from the pair, as $(\clat{r_{i,k}} + \clat{t_{i,k}})/2$ and
+$(\clat{r_{i,k}} - \clat{t_{i,k}})/2$.
+
+::: {.defn label="Total tendency."}
+$$
+\begin{aligned}
+\clat{\mu^t_c} &\sim \mathcal{N}(\cpar{o^t_{\ell(c)}},\ (\cpar{\sigma^t_{\mathrm{conf}}})^2) \\
+\clat{t_{i,0}} &= \clat{\mu^t_{c(i)}} + \cpar{\beta^t_{\mathrm{prev}}}\, \cdat{d^t_i} \\
+  &\quad + \sqrt{(\cpar{\sigma^t_{\mathrm{team}}})^2 + (\cpar{\beta^t_{\mathrm{prev}}})^2 (\cdat{s^t_i})^2}\; z^t_i \\
+\clat{t_{i,k}} &= \clat{t_{i,k-1}} + \cpar{\tau_t} \sqrt{\cdat{\Delta_{i,k}}}\; \varepsilon^t_{i,k}
+\end{aligned}
+$$
+where each term with a superscript $\clat{t}$ is its margin counterpart for the total: $\cpar{o^t_\ell}$ the tier
+offsets, $\clat{\mu^t_c}$ the conference means, $\cdat{d^t_i}$ and $\cdat{s^t_i}$ last season's final total tendency and
+its standard deviation, and $z^t_i, \varepsilon^t_{i,k} \sim \mathcal{N}(0, 1)$. $\cpar{\tau_t}$ is its random-walk
+standard deviation per week.
+:::
+
+::: {.defn label="Total likelihood."}
+$$
+\begin{aligned}
+\clat{T_g} &= \clat{t_{h,g}} + \clat{t_{a,g}} \\
+\cobs{e^{\Sigma}_g} &\sim \mathcal{N}(\cpar{\alpha} + \cpar{\lambda_t} \clat{T_g},\ \cpar{\sigma_{e\Sigma}^2}) \\
+\cobs{p_g} \mid \cobs{e^{\Sigma}_g} &\sim \mathcal{N}(\clat{m^t_g},\ \cpar{\sigma_{\mathrm{tot}}^2}) \\
+\clat{m^t_g} &= 2\cpar{b} + \clat{T_g} + \cpar{\kappa_t}\,(\cobs{e^{\Sigma}_g} - \cpar{\alpha} - \cpar{\lambda_t} \clat{T_g})
+\end{aligned}
+$$
+where $\clat{t_{h,g}}$ and $\clat{t_{a,g}}$ are the two teams' total tendencies in game $g$'s week, $\clat{T_g}$
+game $g$'s expected total over an average FBS game, $\cobs{e^{\Sigma}_g}$ the two offenses'
+PPA added together, $\cobs{p_g}$ the final points of both teams, and $\cpar{b}$ the points per team in an average
+FBS game. $\cpar{\alpha}$, $\cpar{\lambda_t}$, and $\cpar{\sigma_{e\Sigma}}$ are the intercept, slope, and residual standard deviation of
+$\cobs{e^{\Sigma}_g}$, $\cpar{\kappa_t}$ the coefficient on its residual, $\clat{m^t_g}$ the conditional mean of the total given
+$\cobs{e^{\Sigma}_g}$, and
+$\cpar{\sigma_{\mathrm{tot}}}$ the total's residual standard deviation.
+:::
+
+An overtime game has no usable final total, so it informs the totals through $\cobs{e^{\Sigma}_g}$ only.
+
+::: {#fig-total .diagram}
+
+```{r}
+#| label: total-svg
+#| results: asis
+svg <- tikz_svg("total", r"(
+\node[par] (ol) at (0,13.4) {$o^t_\ell$};
+\node[plate,fit={(ol)(1.8,12.5)}] (pl) {};
+\node[par] (sc) at (-2.4,11.1) {$\sigma^t_{\mathrm{conf}}$};
+\node[lat] (mc) at (0,11.1) {$\mu^t_c$};
+\node[plate,fit={(mc)(2.0,10.2)}] (pc) {};
+\node[dat] (d) at (-2.4,8.6) {$d^t_i$};
+\node[dat] (s) at (-2.4,7.6) {$s^t_i$};
+\node[lat] (t0) at (0,8.1) {$t_{i,0}$};
+\node[lat] (tik) at (0,5.6) {$t_{i,k}$};
+\node[dat] (dl) at (-2.4,5.6) {$\Delta_{i,k}$};
+\node[plate,fit={(tik)(dl)(2.0,4.6)}] (pk) {};
+\node[plate,fit={(d)(t0)(pk)(2.35,3.95)}] (pi) {};
+\node[par] (bp) at (3.2,8.6) {$\beta^t_{\mathrm{prev}}$};
+\node[par] (st) at (3.2,7.6) {$\sigma^t_{\mathrm{team}}$};
+\node[par] (tau) at (3.2,5.6) {$\tau_t$};
+\node[det] (T) at (0,2.5) {$T_g$};
+\node[obs] (es) at (-1.1,0.4) {$e^{\Sigma}_g$};
+\node[obs] (pts) at (1.1,0.4) {$p_g$};
+\node[plate,fit={(T)(es)(pts)(-2.0,0)(2.1,-0.55)}] (pg) {};
+\node[par] (al) at (-3.0,-2.3) {$\alpha$};
+\node[par] (lt) at (-1.8,-2.3) {$\lambda_t$};
+\node[par] (ses) at (-0.6,-2.3) {$\sigma_{e\Sigma}$};
+\node[par] (kt) at (0.6,-2.3) {$\kappa_t$};
+\node[par] (b) at (1.8,-2.3) {$b$};
+\node[par] (stot) at (3.0,-2.3) {$\sigma_{\mathrm{tot}}$};
+\draw[pe] (ol) -- (mc); \draw[pe] (sc) -- (mc);
+\draw[e] (mc) -- (t0); \draw[e] (d) -- (t0); \draw[e] (s) -- (t0);
+\draw[pe] (bp) -- (t0); \draw[pe] (st) -- (t0);
+\draw[e] (t0) -- (tik); \draw[e] (dl) -- (tik); \draw[pe] (tau) -- (tik);
+\draw[e] (tik.60) to[out=60,in=15,looseness=7] node[above right,font=\scriptsize,inner sep=1pt] {$k{-}1\to k$} (tik.15);
+\draw[e] (tik) -- node[left,font=\scriptsize,pos=0.55] {$h(g),\,a(g)$} (T);
+\draw[e] (T) -- (es); \draw[e] (T) -- (pts); \draw[e] (es) -- (pts);
+\draw[pe] (al) -- (es); \draw[pe] (lt) -- (es); \draw[pe] (ses) -- (es);
+\draw[pe] (al) -- (pts); \draw[pe] (lt) -- (pts); \draw[pe] (kt) -- (pts); \draw[pe] (b) -- (pts); \draw[pe] (stot) -- (pts);
+\node[plabn] at (pl.north east) {$\ell=1,2,3$};
+\node[plab] at (pc.south east) {$c=1,\dots,C$};
+\node[plab] at (pk.south east) {$k=1,\dots,K_i$};
+\node[plab] at (pi.south east) {$i=1,\dots,N$};
+\node[plabn] at (pg.north east) {$g=1,\dots,G$};
+)")
+cat(sprintf("![](%s){style=\"max-width: 520px\"}\n", svg))
+```
+
+Shapes as in @fig-dag.
+
+:::
+
+## Priors come from past seasons
+
+We write SD for standard deviation and $\mathcal{N}^{+}(m, s^2)$ for $\mathcal{N}(m, s^2)$ truncated at 0, and give the gamma
+prior's shape first and its rate second. Each prior is centered on the recency-weighted mean of the
+posterior means from refits of every complete season's final week under vague priors, with the
+random-effects predictive standard deviation for a new season.
+
+$$
+\begin{aligned}
+\cpar{o_2} &\sim `r nn(c(cfg$tier_mean[1], cfg$tier_sd[1]))` \\
+\cpar{o_3} &\sim `r nn(c(cfg$tier_mean[2], cfg$tier_sd[2]))` \\
+\cpar{\sigma_{\mathrm{conf}}} &\sim `r nn(cfg$sigma_conf_prior, TRUE)` \\
+\cpar{\sigma_{\mathrm{team},1}} &\sim `r nn(c(cfg$sigma_team_mean[1], cfg$sigma_team_sd[1]), TRUE)` \\
+\cpar{\sigma_{\mathrm{team},2}} &\sim `r nn(c(cfg$sigma_team_mean[2], cfg$sigma_team_sd[2]), TRUE)` \\
+\cpar{\sigma_{\mathrm{team},3}} &\sim `r nn(c(cfg$sigma_team_mean[3], cfg$sigma_team_sd[3]), TRUE)` \\
+\cpar{\beta_{\mathrm{prev}}} &\sim `r nn(c(cfg$b_prev_mean, cfg$b_prev_sd))`\ \text{on } [0, 1] \\
+\cpar{\beta_{\mathrm{ret}}} &\sim `r nn(cfg$b_ret_prior)` \\
+\cpar{c_{\mathrm{ret}}} &\sim `r nn(cfg$c_ret_prior)` \\
+\cpar{\beta_{\mathrm{tal}}} &\sim `r nn(cfg$b_tal_prior)` \\
+\cpar{\beta_{\mathrm{prev2}}} &\sim `r nn(cfg$b_prev2_prior)` \\
+\cpar{\tau_r} &\sim `r nn(cfg$tau_r_prior, TRUE)` \\
+\cpar{\eta} &\sim `r nn(c(cfg$hfa_mean, cfg$hfa_sd))` \\
+\cpar{\lambda} &\sim `r nn(cfg$lambda_prior, TRUE)` \\
+\cpar{\sigma_e} &\sim `r nn(cfg$sigma_eff_prior, TRUE)` \\
+\cpar{\kappa} &\sim `r nn(cfg$kappa_prior)` \\
+\cpar{\sigma_m} &\sim `r nn(cfg$sigma_m_prior, TRUE)` \\
+\cpar{\nu} &\sim \mathrm{Gamma}(`r f(cfg$nu_prior[1])`,\ `r f(cfg$nu_prior[2])`),\ \cpar{\nu} > `r cfg$nu_lower` \\
+\cpar{\gamma} &\sim `r nn(cfg$gamma_prior, TRUE)`
+\end{aligned}
+$$
+
+and for the totals
+
+$$
+\begin{aligned}
+\cpar{o^t_2} &\sim `r nn(c(cfg$t_tier_mean[1], cfg$t_tier_sd[1]))` \\
+\cpar{o^t_3} &\sim `r nn(c(cfg$t_tier_mean[2], cfg$t_tier_sd[2]))` \\
+\cpar{\sigma^t_{\mathrm{conf}}} &\sim `r nn(cfg$sigma_conf_t_prior, TRUE)` \\
+\cpar{\sigma^t_{\mathrm{team}}} &\sim `r nn(cfg$sigma_t_team_prior, TRUE)` \\
+\cpar{\beta^t_{\mathrm{prev}}} &\sim `r nn(cfg$b_prev_t_prior)`\ \text{on } [0, 1] \\
+\cpar{\tau_t} &\sim `r nn(cfg$tau_t_prior, TRUE)` \\
+\cpar{\alpha} &\sim `r nn(cfg$alpha_es_prior)` \\
+\cpar{\lambda_t} &\sim `r nn(cfg$lambda_t_prior, TRUE)` \\
+\cpar{\sigma_{e\Sigma}} &\sim `r nn(cfg$sigma_es_prior, TRUE)` \\
+\cpar{\kappa_t} &\sim `r nn(cfg$kappa_t_prior)` \\
+\cpar{b} &\sim `r nn(cfg$base_prior)` \\
+\cpar{\sigma_{\mathrm{tot}}} &\sim `r nn(cfg$sigma_tot_prior, TRUE)`
+\end{aligned}
+$$
+
+The table sets each prior beside its posterior mean in `r live$season` `r live$week_label`.
+
+```{r}
+#| label: params-table
+#| results: asis
+row <- function(sym, meaning, name, prior, post) tibble(
+  Parameter = sprintf("%s<br><span class=\"meaning\">%s%s</span>", sym, meaning, ""),
+  Prior = prior, `Posterior mean` = post)
+pr <- function(p, plus = FALSE, extra = "") paste0("$", nn(p, plus), "$", extra)
+tab(bind_rows(
+  row("$\\cpar{o_2},\\ \\cpar{o_3}$", "FCS and non-D1 offsets from FBS", "", paste(pr(c(cfg$tier_mean[1], cfg$tier_sd[1])), pr(c(cfg$tier_mean[2], cfg$tier_sd[2])), sep = "<br>"), paste(pm("fcs_offset"), pm("nond1_offset"), sep = "<br>")),
+  row("$\\cpar{\\sigma_{\\mathrm{conf}}}$", "SD of conference means in a tier", "sigma_conf", pr(cfg$sigma_conf_prior, TRUE), pm("sigma_conf")),
+  row("$\\cpar{\\sigma_{\\mathrm{team},\\ell}}$", "Preseason SD of teams in a conference; FBS, FCS, non-D1", "", paste(sapply(1:3, \(i) pr(c(cfg$sigma_team_mean[i], cfg$sigma_team_sd[i]), TRUE)), collapse = "<br>"), paste(pm("sigma_team_fbs"), pm("sigma_team_fcs"), pm("sigma_team_nond1"), sep = "<br>")),
+  row("$\\cpar{\\beta_{\\mathrm{prev}}}$", "Coefficient on last season's rating", "b_prev", pr(c(cfg$b_prev_mean, cfg$b_prev_sd), extra = " on [0, 1]"), pm("b_prev")),
+  row("$\\cpar{\\beta_{\\mathrm{ret}}}$", "Change in that coefficient per unit returning", "b_ret", pr(cfg$b_ret_prior), pm("b_ret")),
+  row("$\\cpar{c_{\\mathrm{ret}}}$", "Coefficient on returning production", "c_ret", pr(cfg$c_ret_prior), pm("c_ret")),
+  row("$\\cpar{\\beta_{\\mathrm{tal}}}$", "Coefficient on talent", "b_tal", pr(cfg$b_tal_prior), pm("b_tal")),
+  row("$\\cpar{\\beta_{\\mathrm{prev2}}}$", "Coefficient on the rating two seasons back", "b_prev2", pr(cfg$b_prev2_prior), pm("b_prev2")),
+  row("$\\cpar{\\tau_r}$", "Random-walk SD per week", "tau", pr(cfg$tau_r_prior, TRUE), pm("tau")),
+  row("$\\cpar{\\eta}$", "Home-field advantage", "hfa", pr(c(cfg$hfa_mean, cfg$hfa_sd)), pm("hfa")),
+  row("$\\cpar{\\lambda}$", "Slope of $\\cobs{e_g}$ on $\\clat{\\mu_g}$", "lambda", pr(cfg$lambda_prior, TRUE), pm("lambda")),
+  row("$\\cpar{\\sigma_e}$", "Residual SD of $\\cobs{e_g}$", "sigma_eff", pr(cfg$sigma_eff_prior, TRUE), pm("sigma_eff")),
+  row("$\\cpar{\\kappa}$", "Coefficient on the $\\cobs{e_g}$ residual in $\\cobs{y_g}$", "kappa", pr(cfg$kappa_prior), pm("kappa")),
+  row("$\\cpar{\\sigma_m}$", "Scale of $\\cobs{y_g}$ given $\\cobs{e_g}$ at $\\clat{\\mu_g} = 0$", "sigma_m", pr(cfg$sigma_m_prior, TRUE), pm("sigma_m")),
+  row("$\\cpar{\\nu}$", "Degrees of freedom of the margin", "nu", sprintf("$\\mathrm{Gamma}(%s,\\ %s)$, $\\cpar{\\nu} > %s$", f(cfg$nu_prior[1]), f(cfg$nu_prior[2]), cfg$nu_lower), pm("nu")),
+  row("$\\cpar{\\gamma}$", "Growth of the scale with $\\lvert\\clat{\\mu_g}\\rvert$", "gamma", pr(cfg$gamma_prior, TRUE), pm("gamma")),
+  row("$\\sqrt{\\cpar{\\sigma_m^2} + \\cpar{\\kappa^2}\\cpar{\\sigma_e^2}}$", "Marginal scale at $\\clat{\\mu_g} = 0$", "sigma", "derived", pm("sigma")),
+  row("$\\cpar{o^t_2},\\ \\cpar{o^t_3}$", "FCS and non-D1 total offsets", "", paste(pr(c(cfg$t_tier_mean[1], cfg$t_tier_sd[1])), pr(c(cfg$t_tier_mean[2], cfg$t_tier_sd[2])), sep = "<br>"), "–"),
+  row("$\\cpar{\\sigma^t_{\\mathrm{conf}}}$", "SD of conference total means", "", pr(cfg$sigma_conf_t_prior, TRUE), "–"),
+  row("$\\cpar{\\sigma^t_{\\mathrm{team}}}$", "Preseason SD of team totals", "", pr(cfg$sigma_t_team_prior, TRUE), "–"),
+  row("$\\cpar{\\beta^t_{\\mathrm{prev}}}$", "Coefficient on last season's total", "b_prev_t", pr(cfg$b_prev_t_prior, extra = " on [0, 1]"), pm("b_prev_t")),
+  row("$\\cpar{\\tau_t}$", "Random-walk SD of the total per week", "tau_t", pr(cfg$tau_t_prior, TRUE), pm("tau_t")),
+  row("$\\cpar{\\alpha},\\ \\cpar{\\lambda_t},\\ \\cpar{\\sigma_{e\\Sigma}}$", "Summed PPA: intercept, slope on $\\clat{T_g}$, residual SD", "", paste(pr(cfg$alpha_es_prior), pr(cfg$lambda_t_prior, TRUE), pr(cfg$sigma_es_prior, TRUE), sep = "<br>"), "–"),
+  row("$\\cpar{\\kappa_t}$", "Coefficient on the $\\cobs{e^{\\Sigma}_g}$ residual in $\\cobs{p_g}$", "", pr(cfg$kappa_t_prior), "–"),
+  row("$\\cpar{b}$", "Points per team in an average FBS game", "base", pr(cfg$base_prior), pm("base")),
+  row("$\\cpar{\\sigma_{\\mathrm{tot}}}$", "Residual SD of $\\cobs{p_g}$ given $\\cobs{e^{\\Sigma}_g}$", "sigma_tot", pr(cfg$sigma_tot_prior, TRUE), pm("sigma_tot"))
+))
+```
+
+A dash marks a posterior the snapshot doesn't store.
+
+## What each game and team adds
+
+```{r}
+#| label: data-table
+#| results: asis
+drow <- function(sym, level, def) tibble(Symbol = sprintf("%s<br><span class=\"meaning\">%s</span>", sym, level), Definition = def)
+tab(bind_rows(
+  drow("$\\cobs{y_g}$", "game", "Regulation margin, home minus away; overtime counts as a tie"),
+  drow("$\\cobs{e_g}$", "game", sprintf("Home offense's total PPA minus the away offense's, garbage time excluded; used when both offenses run at least %d plays", cfg$min_plays)),
+  drow("$\\cobs{e^{\\Sigma}_g}$", "game", "The two offenses' PPA totals added together"),
+  drow("$\\cobs{p_g}$", "game", "Final points for both teams, when the game ends in regulation"),
+  drow("$\\cdat{v_g}$", "game", "1 for a true home game, 0 at a neutral site"),
+  drow("$\\cdat{d_i},\\ \\cdat{s_i}$", "team", "Last season's final rating against its tier mean, and its posterior SD"),
+  drow("$\\cdat{d^t_i},\\ \\cdat{s^t_i}$", "team", "The same for the total tendency"),
+  drow("$\\cdat{d^{(2)}_i}$", "team", "The rating two seasons back against its tier mean"),
+  drow("$\\cdat{\\mathit{ret}_i}$", "team", "Proportion of last season's PPA that returns, centered within FBS (0 outside FBS)"),
+  drow("$\\cdat{\\mathit{tal}_i}$", "team", "247 talent composite, standardized within FBS (0 outside FBS)"),
+  drow("$\\cdat{\\Delta_{i,k}}$", "team-week", "Weeks since the team's last state")
+))
+```
+
+## Draws become point spreads and odds
+
+Consider a game with expected margin $\clat{\mu_g}$ and expected total $\clat{T_g}$. Its point spread is the posterior
+mean of $\clat{\mu_g}$, its win probability the chance that the margin's marginal distribution at $\clat{\mu_g}$ is
+positive, and its expected score $\cpar{b} + (\clat{T_g} + \clat{\mu_g})/2$ for the home team and $\cpar{b} + (\clat{T_g} - \clat{\mu_g})/2$
+for the away team, each averaged over the draws. For WAB, each draw picks its own last at-large team
+of a `r cfg$benchmark_rank`-team playoff, and each game adds the win minus the chance that team
+would have won it at the same venue. Playing out the rest of the season and the playoff in the same
+draws gives the playoff odds.

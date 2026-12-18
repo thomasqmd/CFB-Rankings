@@ -227,5 +227,6 @@ list(
              extra_files = c("docs/styles/cfb.css", "docs/headlines.yml", "logos/TRlogo.svg", "logos/TRlogo-dark.svg")),
   tar_quarto(report_season, path = "docs/reports/season_retro.qmd", quiet = TRUE),
   tar_quarto(report_diagnostics, path = "docs/reports/model_diagnostics.qmd", quiet = TRUE),
+  tar_quarto(report_diagram, path = "docs/reports/diagram.qmd", quiet = TRUE),
   tar_quarto(paper, path = "paper/cfb-paper.qmd", quiet = TRUE)
 )

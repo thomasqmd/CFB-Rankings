@@ -50,3 +50,4 @@ data/raw/
 # Compiled Stan executables (no extension on Linux)
 stan/*
 !stan/*.stan
+docs/reports/.tikz/
