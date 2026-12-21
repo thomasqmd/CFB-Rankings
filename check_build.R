@@ -8,6 +8,7 @@ suppressPackageStartupMessages({
   library(targets)
   library(dplyr)
   source("R/01_ingest.R")
+  source("R/01_ingest_cbs.R")
   source("R/02_model.R")
   source("R/06_supplement.R")
   source("R/07_analysis.R")
@@ -64,9 +65,22 @@ report(if (nrow(unplayed)) "WARN" else "PASS", "Unfinished games in snapshot wee
 
 rt <- tar_read(ratings) |> filter(season == cur, week == latest$week, tier == 1)
 n_cbs <- sum(!is.na(rt$cbs_rank))
+cbs_newest_capture <- function(dir = "data/raw/cbs138") {
+  max(as.Date(sub("\\.html$", "", list.files(dir, pattern = "^\\d{4}-\\d{2}-\\d{2}\\.html$"))))
+}
+# TRUE only if the live CBS page is one we already archived and it predates the end of `week`
+# (the 90% rule in cbs_as_polls). A failed fetch, or a ranking newly archived here, stays a FAIL.
+cbs_not_posted <- function(games, week) {
+  saved <- tryCatch(cbs_fetch_live(), error = \(e) NA)
+  d <- as.Date(substr(games$start_date[games$week_seq == week], 1, 10))
+  isFALSE(saved) && as.numeric(cbs_newest_capture()) < stats::quantile(as.numeric(d), 0.9, type = 1)
+}
 between_rounds <- latest$week_label %in% POST_ROUND_LABELS && latest$week < final_postseason_week(sd_cur$games)
 if (between_rounds) {
   report("INFO", "CBS Sports 138 for latest week", "none between postseason rounds (the dashboard shows the last one)")
+} else if (n_cbs == 0 && cbs_not_posted(sd_cur$games, latest$week)) {
+  report("INFO", "CBS Sports 138 for latest week",
+         sprintf("CBS has not posted one (its page still shows %s)", format(cbs_newest_capture(), "%b %d")))
 } else {
   report(if (n_cbs >= 130) "PASS" else if (n_cbs > 0) "WARN" else "FAIL", "CBS Sports 138 for latest week",
          sprintf("%d teams ranked%s", n_cbs, if (n_cbs > 0 && n_cbs < 130) " (top 25 only: no full-page capture)" else ""))
