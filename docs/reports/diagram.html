@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Thomas Reinke">
-<meta name="dcterms.date" content="2026-12-21">
+<meta name="dcterms.date" content="2026-12-23">
 
 <title>From box scores to CFB ratings</title>
 <style>
@@ -2356,7 +2356,7 @@ window.Quarto = {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 21, 2026</p>
+      <p class="date">December 23, 2026</p>
     </div>
   </div>
   
@@ -2382,7 +2382,7 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width:
 div.statement.defn { font-style: normal; text-decoration: none; color: inherit; }
 @media (max-width: 600px) { mjx-container[display="true"] { font-size: 90% !important; } .table-scroll table, .table-scroll td, .table-scroll th, .table-scroll code { font-size: 12px !important; } .table-scroll td, .table-scroll th { padding: 4px 5px !important; } }
 </style>
-<p>This page sets out the CFB model, from the API calls made each week to the ratings on the dashboard. We call each week’s fit a <span class="term">snapshot</span>; it uses the games played through that week. Every prior below is read from the model’s config, and every posterior value from the latest snapshot (2026 Week 15, with 1643 games played), when the page renders.</p>
+<p>This page sets out the CFB model, from the API calls made each week to the ratings on the dashboard. We call each week’s fit a <span class="term">snapshot</span>; it uses the games played through that week. Every prior below is read from the model’s config, and every posterior value from the latest snapshot (2026 December bowls, with 1664 games played), when the page renders.</p>
 <section id="three-sources-one-fit-a-week" class="level2">
 <h2 class="anchored" data-anchor-id="three-sources-one-fit-a-week">Three sources, one fit a week</h2>
 <p>Each week we pull games, box scores, betting lines, and preseason inputs from the College Football Data API (CFBD), the bowl and playoff schedule from ESPN, and CBS Sports’ weekly ranking of all 138 Football Bowl Subdivision (FBS) teams into one database. The box scores carry PPA, <span class="term">predicted points added</span>, the change in expected points on each play, and we cut <span class="term">garbage time</span>, play after the game is decided. We reduce each game to a margin, a total, and the difference and sum of the two offenses’ PPA, and give each team a preseason prior. The margin’s distribution is chosen once, by fitting each candidate on every complete season. A single fit of the model then returns <span class="term">posterior draws</span>, joint samples of every rating and parameter, and every published number is an average over them.</p>
@@ -2535,7 +2535,7 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 \cpar{\sigma_{\mathrm{tot}}} &amp;\sim \mathcal{N}^{+}(12.8,\ 0.324^2)
 \end{aligned}
 \]</span></p>
-<p>The table sets each prior beside its posterior mean in 2026 Week 15.</p>
+<p>The table sets each prior beside its posterior mean in 2026 December bowls.</p>
 <div class="table-scroll">
 <table class="caption-top table">
 <colgroup>
@@ -2554,7 +2554,7 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{o_2},\ \cpar{o_3}\)</span><br><span class="meaning">FCS and non-D1 offsets from FBS</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(-28.4,\ 2.15^2)\)</span><br><span class="math inline">\(\mathcal{N}(-60.4,\ 4.85^2)\)</span></td>
-<td style="text-align: left;">-31<br>-63.2</td>
+<td style="text-align: left;">-31.1<br>-63.4</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\sigma_{\mathrm{conf}}}\)</span><br><span class="meaning">SD of conference means in a tier</span></td>
@@ -2564,22 +2564,22 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\sigma_{\mathrm{team},\ell}}\)</span><br><span class="meaning">Preseason SD of teams in a conference; FBS, FCS, non-D1</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}^{+}(   5,\ 1.25^2)\)</span><br><span class="math inline">\(\mathcal{N}^{+}(4.98,\ 0.476^2)\)</span><br><span class="math inline">\(\mathcal{N}^{+}(11.4,\ 1.71^2)\)</span></td>
-<td style="text-align: left;">4.41<br> 5.1<br>11.2</td>
+<td style="text-align: left;">4.39<br>5.11<br>11.1</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\beta_{\mathrm{prev}}}\)</span><br><span class="meaning">Coefficient on last season’s rating</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(0.591,\ 0.0386^2)\)</span> on [0, 1]</td>
-<td style="text-align: left;">0.57</td>
+<td style="text-align: left;">0.571</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\beta_{\mathrm{ret}}}\)</span><br><span class="meaning">Change in that coefficient per unit returning</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(0.113,\ 0.0729^2)\)</span></td>
-<td style="text-align: left;">0.151</td>
+<td style="text-align: left;">0.154</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{c_{\mathrm{ret}}}\)</span><br><span class="meaning">Coefficient on returning production</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(7.04,\ 4.11^2)\)</span></td>
-<td style="text-align: left;">1.89</td>
+<td style="text-align: left;">1.82</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\beta_{\mathrm{tal}}}\)</span><br><span class="meaning">Coefficient on talent</span></td>
@@ -2594,17 +2594,17 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\tau_r}\)</span><br><span class="meaning">Random-walk SD per week</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}^{+}(1.57,\ 0.28^2)\)</span></td>
-<td style="text-align: left;">1.64</td>
+<td style="text-align: left;">1.65</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\eta}\)</span><br><span class="meaning">Home-field advantage</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(2.44,\ 0.369^2)\)</span></td>
-<td style="text-align: left;">2.76</td>
+<td style="text-align: left;">2.75</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\lambda}\)</span><br><span class="meaning">Slope of <span class="math inline">\(\cobs{e_g}\)</span> on <span class="math inline">\(\clat{\mu_g}\)</span></span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}^{+}(0.787,\ 0.0188^2)\)</span></td>
-<td style="text-align: left;">0.771</td>
+<td style="text-align: left;">0.77</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\sigma_e}\)</span><br><span class="meaning">Residual SD of <span class="math inline">\(\cobs{e_g}\)</span></span></td>
@@ -2614,12 +2614,12 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\kappa}\)</span><br><span class="meaning">Coefficient on the <span class="math inline">\(\cobs{e_g}\)</span> residual in <span class="math inline">\(\cobs{y_g}\)</span></span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(0.747,\ 0.0228^2)\)</span></td>
-<td style="text-align: left;">0.736</td>
+<td style="text-align: left;">0.737</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\sigma_m}\)</span><br><span class="meaning">Scale of <span class="math inline">\(\cobs{y_g}\)</span> given <span class="math inline">\(\cobs{e_g}\)</span> at <span class="math inline">\(\clat{\mu_g} = 0\)</span></span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}^{+}( 6.6,\ 0.401^2)\)</span></td>
-<td style="text-align: left;">6.75</td>
+<td style="text-align: left;">6.77</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\nu}\)</span><br><span class="meaning">Degrees of freedom of the margin</span></td>
@@ -2629,7 +2629,7 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\gamma}\)</span><br><span class="meaning">Growth of the scale with <span class="math inline">\(\lvert\clat{\mu_g}\rvert\)</span></span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}^{+}(0.282,\ 0.0144^2)\)</span></td>
-<td style="text-align: left;">0.296</td>
+<td style="text-align: left;">0.295</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\sqrt{\cpar{\sigma_m^2} + \cpar{\kappa^2}\cpar{\sigma_e^2}}\)</span><br><span class="meaning">Marginal scale at <span class="math inline">\(\clat{\mu_g} = 0\)</span></span></td>
@@ -2654,12 +2654,12 @@ Figure 3: Shapes as in <a href="#fig-dag" class="quarto-xref">Figure 2</a>.
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\beta^t_{\mathrm{prev}}}\)</span><br><span class="meaning">Coefficient on last season’s total</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}(0.48,\ 0.125^2)\)</span> on [0, 1]</td>
-<td style="text-align: left;">0.343</td>
+<td style="text-align: left;">0.346</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\tau_t}\)</span><br><span class="meaning">Random-walk SD of the total per week</span></td>
 <td style="text-align: left;"><span class="math inline">\(\mathcal{N}^{+}(0.989,\ 0.106^2)\)</span></td>
-<td style="text-align: left;">1.08</td>
+<td style="text-align: left;">1.07</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;"><span class="math inline">\(\cpar{\alpha},\ \cpar{\lambda_t},\ \cpar{\sigma_{e\Sigma}}\)</span><br><span class="meaning">Summed PPA: intercept, slope on <span class="math inline">\(\clat{T_g}\)</span>, residual SD</span></td>
