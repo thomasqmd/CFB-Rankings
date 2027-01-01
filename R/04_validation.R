@@ -65,7 +65,7 @@ run_checks <- function(inputs, cfg = model_config(), strict = FALSE) {
     tibble::as_tibble(priorsense::powerscale_sensitivity(x, variable = vars))
   }, error = function(e) tibble::tibble(variable = NA_character_, error = conditionMessage(e)))
   loo_est <- tryCatch({
-    l <- loo::loo(f$fit$draws("log_lik", format = "matrix"))
+    l <- loo::loo(f$fit$draws("log_lik", format = "draws_matrix"))
     tibble::tibble(elpd_loo = l$estimates["elpd_loo", "Estimate"], se = l$estimates["elpd_loo", "SE"],
                    p_loo = l$estimates["p_loo", "Estimate"],
                    n_bad_k = sum(loo::pareto_k_values(l) > 0.7))

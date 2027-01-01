@@ -74,6 +74,7 @@ Only new weeks are refit: a week's inputs contain nothing from later weeks. Fini
 | :--- | :--- |
 | `R/01_ingest.R` | CFBD client, JSON cache, DuckDB tables (`games`, `game_stats`, `lines`, `polls`, `teams`, `sp_ratings`), concluded-week rule. SP+ is stored per published version (CFBD keeps no weekly history) and shown on each season's latest dashboard week only |
 | `R/01_ingest_cbs.R` | CBS Sports 138: archive, Wayback/article backfill, poll alignment |
+| `R/00_stan.R` | The sampler behind every fit: stanli, with CmdStan as the reference engine |
 | `R/02_model.R` | Model config, Stan inputs per snapshot, fitting with gates |
 | `R/03_rankings.R` | Power and Resume summaries, Colley, poll alignment |
 | `R/04_validation.R` | Snapshot runner, PPC, prior sensitivity, backtest |
@@ -83,6 +84,7 @@ Only new weeks are refit: a week's inputs contain nothing from later weeks. Fini
 | `R/08_season_sim.R` | Rest-of-season simulation for the live season (refits its latest week only): conference title races with generic tiebreakers, bowl eligibility, CFP field by final resume, paths and rooting interests for the dashboard's Conference and Postseason tabs |
 | `paper/cfb-paper.qmd` | Methods paper (`tar_quarto` target; references in `paper/references.bib`) |
 | `check_build.R` | Post-build checks (below) |
+| `check_engine.R` | Compares stanli with CmdStan under every model variant; run it after upgrading stanli or editing `stan/power.stan` |
 | `tests/testthat/` | Unit tests (`Rscript -e 'testthat::test_dir("tests/testthat")'`) |
 
 ## Running
@@ -90,7 +92,7 @@ Only new weeks are refit: a week's inputs contain nothing from later weeks. Fini
 ```r
 # once
 renv::restore()                        # R packages pinned in renv.lock (or source("install_packages.R"))
-cmdstanr::install_cmdstan()
+cmdstanr::install_cmdstan()            # only for check_engine.R and STAN_ENGINE=cmdstan
 # CFBD_API_KEY=... in .Renviron        (free key: collegefootballdata.com)
 
 targets::tar_make()                    # sync, fit, render

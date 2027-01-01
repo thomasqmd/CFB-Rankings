@@ -22,7 +22,8 @@ Sys.setenv(
 options(
   pkg.sysreqs_platform = "ubuntu-24.04",
   repos = c(
-    CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest"
+    CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest",
+    stanli = "https://seantalts.r-universe.dev"
   )
 )
 
@@ -46,6 +47,7 @@ packages_to_install <- c(
 
   # Bayesian modeling & checks
   "stan-dev/cmdstanr",
+  "stanli",
   "posterior",
   "loo",
   "priorsense",

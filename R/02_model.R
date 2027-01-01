@@ -324,15 +324,11 @@ sampler_health <- function(fit, cfg = model_config(), stan_data = NULL) {
 #' Fit the Power model; retry once with a longer, more careful warmup and more draws if gates fail.
 #' @param strict stop() if the gates still fail after the retry (used for published snapshots)
 fit_power <- function(input, cfg = model_config(), compute_ll = FALSE, strict = FALSE, seed = 2026) {
-  mod <- cmdstanr::cmdstan_model(cfg$stan_file)
   data <- input$stan_data
   data$compute_ll <- as.integer(compute_ll)
   run <- function(warmup, adapt_delta, sampling, seed) {
-    mod$sample(
-      data = data, chains = cfg$chains, parallel_chains = cfg$chains,
-      iter_warmup = warmup, iter_sampling = sampling, adapt_delta = adapt_delta,
-      seed = seed, refresh = 0, show_messages = FALSE, show_exceptions = FALSE
-    )
+    sample_stan(cfg$stan_file, data, chains = cfg$chains, iter_warmup = warmup,
+                iter_sampling = sampling, adapt_delta = adapt_delta, seed = seed)
   }
   t0 <- Sys.time()
   fit <- run(cfg$iter_warmup, cfg$adapt_delta, cfg$iter_sampling, seed)
@@ -367,7 +363,7 @@ par_names <- c("hfa", "sigma_m", "sigma_marg", "sigma_w", "sigma_marg_w", "p_wid
                "b_prev_low_raw[1]", "b_ret_raw[1]", "c_ret_raw[1]", "b_tal_raw[1]", "b_prev2_raw[1]",
                "delta_coach_raw[1]")
 
-#' Posterior draws needed downstream, as plain matrices/vectors (so the CmdStan CSVs can be deleted).
+#' Posterior draws needed downstream, as plain matrices/vectors (so the fit can be dropped).
 #' r (and t) are the ratings at the snapshot week; states = TRUE adds the weekly states the
 #' games were played at (r_state, t_state) for checks that need each game's expected margin.
 extract_draws <- function(fit, compute_ll = FALSE, states = FALSE, family = NULL) {

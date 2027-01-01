@@ -28,7 +28,7 @@ CORES <- as.integer(Sys.getenv("CFB_CORES", parallel::detectCores()))
 FIT_WORKERS <- max(1L, CORES %/% 4L)
 
 tar_option_set(
-  packages = c("dplyr", "tidyr", "tibble", "posterior", "cmdstanr"),
+  packages = c("dplyr", "tidyr", "tibble", "posterior"),
   format = "qs",
   memory = "transient",
   garbage_collection = TRUE,
@@ -101,9 +101,9 @@ final_inputs_call <- bquote(lapply(stats::setNames(.(as.call(c(quote(list), inpu
 
 list(
   tar_target(stan_file, "stan/power.stan", format = "file"),
-  # Compiles the model once here, so parallel fits never race to rebuild the same executable
+  # Prepares the model once here (R/00_stan.R), so parallel fits never race to do it
   tar_target(cfg_base, {
-    cmdstanr::cmdstan_model(stan_file)
+    if (stan_engine() == "cmdstan") cmdstanr::cmdstan_model(stan_file) else stan_mir(stan_file)
     cfg <- model_config(); cfg$stan_file <- stan_file; cfg
   }),
   # Margin family: compared on every complete season (vague priors, no carry-over, so this does

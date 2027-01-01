@@ -5,6 +5,10 @@
       {
         "Name": "CRAN",
         "URL": "https://packagemanager.posit.co/cran/latest"
+      },
+      {
+        "Name": "stanli",
+        "URL": "https://seantalts.r-universe.dev"
       }
     ]
   },
@@ -61,6 +65,19 @@
       "Maintainer": "Kirill Müller <kirill@cynkra.com>",
       "Repository": "CRAN"
     },
+    "BH": {
+      "Package": "BH",
+      "Version": "1.90.0-1",
+      "Source": "Repository",
+      "Title": "Boost C++ Header Files",
+      "Description": "Boost provides free peer-reviewed portable C++ source   libraries.  A large part of Boost is provided as C++ template code  which is resolved entirely at compile-time without linking.  This   package aims to provide the most useful subset of Boost libraries   for template use among CRAN packages. By placing these libraries in   this package, we offer a more efficient distribution system for CRAN   as replication of this code in the sources of other packages is   avoided. As of release 1.84.0-0, the following Boost libraries are  included: 'accumulators' 'algorithm' 'align' 'any' 'atomic' 'beast'  'bimap' 'bind' 'circular_buffer' 'compute' 'concept' 'config'  'container' 'date_time' 'detail' 'dynamic_bitset' 'exception'  'flyweight' 'foreach' 'functional' 'fusion' 'geometry' 'graph' 'heap'  'icl' 'integer' 'interprocess' 'intrusive' 'io' 'iostreams'  'iterator' 'lambda2' 'math' 'move' 'mp11' 'mpl' 'multiprecision'  'numeric' 'pending' 'phoenix' 'polygon' 'preprocessor' 'process'  'propery_tree' 'qvm' 'random' 'range' 'scope_exit' 'smart_ptr' 'sort'  'spirit' 'tuple' 'type_traits' 'typeof' 'unordered' 'url' 'utility'  'uuid'.",
+      "License": "BSL-1.0",
+      "URL": "https://github.com/eddelbuettel/bh, https://dirk.eddelbuettel.com/code/bh.html",
+      "BugReports": "https://github.com/eddelbuettel/bh/issues",
+      "NeedsCompilation": "no",
+      "Maintainer": "Dirk Eddelbuettel <edd@debian.org>",
+      "Repository": "CRAN"
+    },
     "Matrix": {
       "Package": "Matrix",
       "Version": "1.7-6",
@@ -104,6 +121,21 @@
       "NeedsCompilation": "yes",
       "Author": "Douglas Bates [aut] (ORCID: <https://orcid.org/0000-0001-8316-9503>), Martin Maechler [aut, cre] (ORCID: <https://orcid.org/0000-0002-8685-9910>), Mikael Jagan [aut] (ORCID: <https://orcid.org/0000-0002-3542-2938>), Timothy A. Davis [ctb] (ORCID: <https://orcid.org/0000-0001-7614-6899>, SuiteSparse libraries, collaborators listed in dir(system.file(\"doc\", \"SuiteSparse\", package=\"Matrix\"), pattern=\"License\", full.names=TRUE, recursive=TRUE)), George Karypis [ctb] (ORCID: <https://orcid.org/0000-0003-2753-1437>, METIS library, Copyright: Regents of the University of Minnesota), Jason Riedy [ctb] (ORCID: <https://orcid.org/0000-0002-4345-4200>, GNU Octave's condest() and onenormest(), Copyright: Regents of the University of California), Jens Oehlschlägel [ctb] (initial nearPD()), R Core Team [ctb] (ROR: <https://ror.org/02zz1nj61>, base R's matrix implementation)",
       "Maintainer": "Martin Maechler <mmaechler+Matrix@gmail.com>",
+      "Repository": "CRAN"
+    },
+    "QuickJSR": {
+      "Package": "QuickJSR",
+      "Version": "1.11.0",
+      "Source": "Repository",
+      "Title": "Interface for the 'QuickJS-NG' Lightweight 'JavaScript' Engine",
+      "Description": "An 'R' interface to the 'QuickJS' portable 'JavaScript'     engine.  The engine and all 'R' to 'JavaScript' interoperability is bundled     within the package, requiring no dependencies beyond a 'C' compiler.",
+      "License": "MIT + file LICENSE",
+      "URL": "https://github.com/andrjohns/QuickJSR, https://github.com/quickjs-ng/quickjs",
+      "BugReports": "https://github.com/andrjohns/QuickJSR/issues",
+      "Encoding": "UTF-8",
+      "SystemRequirements": "GNU make",
+      "NeedsCompilation": "yes",
+      "Maintainer": "Andrew R. Johnson <andrew.johnson@arjohnsonau.com>",
       "Repository": "CRAN"
     },
     "R6": {
@@ -181,6 +213,48 @@
       "Maintainer": "Dirk Eddelbuettel <edd@debian.org>",
       "Repository": "CRAN"
     },
+    "RcppEigen": {
+      "Package": "RcppEigen",
+      "Version": "0.3.4.0.2",
+      "Source": "Repository",
+      "Title": "'Rcpp' Integration for the 'Eigen' Templated Linear Algebra Library",
+      "Description": "R and 'Eigen' integration using 'Rcpp'.  'Eigen' is a C++ template library for linear algebra: matrices, vectors,  numerical solvers and related algorithms.  It supports dense and sparse  matrices on integer, floating point and complex numbers, decompositions of  such matrices, and solutions of linear systems. Its performance on many  algorithms is comparable with some of the best implementations based on  'Lapack' and level-3 'BLAS'. The 'RcppEigen' package includes the header  files from the 'Eigen' C++ template library. Thus users do not need to  install 'Eigen' itself in order to use 'RcppEigen'. Since version 3.1.1,  'Eigen' is licensed under the Mozilla Public License (version 2); earlier  version were licensed under the GNU LGPL version 3 or later. 'RcppEigen'  (the 'Rcpp' bindings/bridge to 'Eigen') is licensed under the GNU GPL  version 2 or later, as is the rest of 'Rcpp'.",
+      "License": "GPL (>= 2) | file LICENSE",
+      "URL": "https://github.com/RcppCore/RcppEigen, https://dirk.eddelbuettel.com/code/rcpp.eigen.html",
+      "BugReports": "https://github.com/RcppCore/RcppEigen/issues",
+      "Depends": [
+        "R (>= 3.6.0)"
+      ],
+      "Imports": [
+        "Rcpp (>= 0.11.0)",
+        "stats",
+        "utils"
+      ],
+      "LinkingTo": [
+        "Rcpp"
+      ],
+      "NeedsCompilation": "yes",
+      "Maintainer": "Dirk Eddelbuettel <edd@debian.org>",
+      "Repository": "CRAN"
+    },
+    "RcppParallel": {
+      "Package": "RcppParallel",
+      "Version": "6.2.1",
+      "Source": "Repository",
+      "Title": "Parallel Programming Tools for 'Rcpp'",
+      "Description": "High level functions for parallel programming with 'Rcpp'.     For example, the 'parallelFor()' function can be used to convert the work of     a standard serial \"for\" loop into a parallel one and the 'parallelReduce()'     function can be used for accumulating aggregate or other values.",
+      "License": "GPL (>= 3)",
+      "URL": "https://rcppcore.github.io/RcppParallel/, https://github.com/RcppCore/RcppParallel",
+      "BugReports": "https://github.com/RcppCore/RcppParallel/issues",
+      "Encoding": "UTF-8",
+      "Depends": [
+        "R (>= 3.6.0)"
+      ],
+      "SystemRequirements": "CMake (>= 3.5)",
+      "NeedsCompilation": "yes",
+      "Maintainer": "Kevin Ushey <kevin@rstudio.com>",
+      "Repository": "CRAN"
+    },
     "S7": {
       "Package": "S7",
       "Version": "0.2.2",
@@ -219,6 +293,68 @@
       "Author": "Object-Oriented Programming Working Group [cph], Davis Vaughan [aut], Jim Hester [aut] (ORCID: <https://orcid.org/0000-0002-2739-7082>), Tomasz Kalinowski [aut], Will Landau [aut], Michael Lawrence [aut], Martin Maechler [aut] (ORCID: <https://orcid.org/0000-0002-8685-9910>), Luke Tierney [aut], Hadley Wickham [aut, cre] (ORCID: <https://orcid.org/0000-0003-4757-117X>)",
       "Maintainer": "Hadley Wickham <hadley@posit.co>",
       "Repository": "CRAN"
+    },
+    "StanHeaders": {
+      "Package": "StanHeaders",
+      "Version": "2.39.1.1",
+      "Source": "Repository",
+      "Title": "C++ Header Files for Stan",
+      "Description": "The C++ header files of the Stan project are provided by this package, but it contains little R code or documentation. The main reference is the vignette. There is a shared object containing part of the 'CVODES' library, but its functionality is not accessible from R. 'StanHeaders' is primarily useful for developers who want to utilize the 'LinkingTo' directive of their package's DESCRIPTION file to build on the Stan library without incurring unnecessary dependencies. The Stan project develops a probabilistic programming language that implements full or approximate Bayesian statistical inference via Markov Chain Monte Carlo or 'variational' methods and implements (optionally penalized) maximum likelihood estimation via optimization. The Stan library includes an advanced automatic differentiation scheme, 'templated' statistical and linear algebra functions that can handle the automatically 'differentiable' scalar types (and doubles, 'ints', etc.), and a parser for the Stan language. The 'rstan' package provides user-facing R functions to parse, compile, test, estimate, and analyze Stan models.",
+      "License": "BSD_3_clause + file LICENSE",
+      "URL": "https://mc-stan.org/, https://github.com/stan-dev/rstan",
+      "BugReports": "https://github.com/stan-dev/rstan/issues",
+      "Encoding": "UTF-8",
+      "Depends": [
+        "R (>= 3.4.0)"
+      ],
+      "Imports": [
+        "RcppParallel (>= 5.1.4)"
+      ],
+      "LinkingTo": [
+        "RcppEigen (>= 0.3.3.9.3)",
+        "RcppParallel (>= 5.1.4)"
+      ],
+      "SystemRequirements": "GNU make, pandoc",
+      "NeedsCompilation": "yes",
+      "Maintainer": "Ben Goodrich <benjamin.goodrich@columbia.edu>",
+      "Repository": "CRAN"
+    },
+    "stanli": {
+      "Package": "stanli",
+      "Version": "0.47.0",
+      "Source": "Repository",
+      "Title": "Stan Language Interpreter",
+      "Description": "Compile and sample 'Stan' models without a C++ toolchain.         The 'stanc3' compiler parses a model, and once data are bound         the model is lowered to 'StanLIR', a typed intermediate         language of loops and calls into precompiled 'Stan Math'         functions. Sampling starts at once on a direct IR walker, and         both it and a just-in-time compiler are compiled into the         package. On ARM64 and x86-64 the compiler turns the model into         native machine code in the background, and chains switch to it         mid-run with identical finite results; on other CPUs the IR         walker runs every model. Preparing a model takes milliseconds         instead of waiting for a C++ build. Provides the No-U-Turn         sampler with 'CmdStan' adaptation and its diagnostics         (rank-normalized split R-hat, bulk and tail effective sample         size, E-BFMI), L-BFGS optimization, Laplace approximation,         variational inference and 'Pathfinder'. Methods follow 'Stan'         as described in Carpenter et al. (2017)         <doi:10.18637/jss.v076.i01>, the No-U-Turn sampler of Hoffman         and Gelman (2014) <doi:10.48550/arXiv.1111.4246>, and         'Pathfinder' of Zhang et al. (2022)         <doi:10.48550/arXiv.2108.03782>. The runtime is compiled into         the package with no downloads; see stanli_runtime_info(). The         bundled 'inst/js/stanc.js' is the 'stanc3' compiler, built from         its 'OCaml' source with 'js_of_ocaml'; inst/js/stanc.js.src         records the 'stanc3' source revision and the toolchain that         built it.",
+      "License": "BSD_3_clause + file LICENSE",
+      "URL": "https://github.com/seantalts/stanli",
+      "BugReports": "https://github.com/seantalts/stanli/issues",
+      "Encoding": "UTF-8",
+      "Depends": [
+        "R (>= 4.0)"
+      ],
+      "Imports": [
+        "utils",
+        "tools",
+        "methods",
+        "stats",
+        "jsonlite",
+        "QuickJSR (>= 1.8.1)",
+        "RcppParallel (>= 6.2.0)",
+        "StanHeaders (>= 2.32.5)"
+      ],
+      "LinkingTo": [
+        "BH (>= 1.87.0-1)",
+        "RcppEigen (>= 0.3.4.0.0)",
+        "RcppParallel (>= 6.2.0)",
+        "StanHeaders (>= 2.32.5)"
+      ],
+      "SystemRequirements": "C++20",
+      "Additional_repositories": "https://stan-dev.r-universe.dev",
+      "NeedsCompilation": "yes",
+      "Maintainer": "Sean Talts <sean.talts@gmail.com>",
+      "RemoteUrl": "https://github.com/seantalts/stanli",
+      "RemoteSha": "980895db1b7e5c10c844d70a13e85778c933e910",
+      "Repository": "stanli"
     },
     "V8": {
       "Package": "V8",
